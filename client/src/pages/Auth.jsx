@@ -29,7 +29,7 @@ export default function Auth() {
   
   // Stages: 'login' | 'register' | 'otp'
   const [mode, setMode] = useState('login'); 
-  const [email, setEmail] = useState(() => localStorage.getItem('codelens_last_email') || '');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -137,7 +137,6 @@ export default function Auth() {
       }
 
       setSuccess("Logged in successfully! Redirecting...");
-      localStorage.setItem('codelens_last_email', email.trim().toLowerCase());
       authenticateUser(resData.token, resData.user);
       setTimeout(() => navigate('/analyze'), 1000);
     } catch (err) {
@@ -238,12 +237,12 @@ export default function Auth() {
         console.warn("Confetti effect failed:", confettiErr);
       }
 
-      localStorage.setItem('codelens_last_email', email.trim().toLowerCase());
-      authenticateUser(resData.token, resData.user);
-
-      // Redirect after showing verified animation
+      // Redirect user to the Login screen with pre-filled email and password for the first login
       setTimeout(() => {
-        navigate('/analyze');
+        setOtpStatus('idle');
+        setOtpDigits(['', '', '', '', '', '']);
+        setMode('login');
+        setSuccess("Account verified successfully! Please click 'Secure Sign In' to log into your account.");
       }, 1800);
     } catch (err) {
       console.error("OTP Verification Error:", err);

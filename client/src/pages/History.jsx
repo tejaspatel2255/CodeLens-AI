@@ -5,6 +5,7 @@ import { Calendar, Filter, Terminal, ChevronRight, Inbox, RefreshCw } from 'luci
 
 export default function History() {
   const { 
+    user,
     history, 
     historyLoading, 
     historyError, 
@@ -202,6 +203,28 @@ export default function History() {
               </div>
             ))}
           </div>
+        ) : !user ? (
+          // Unauthenticated State view
+          <div className="glass-card rounded-2xl border border-border p-12 text-center flex flex-col items-center justify-center min-h-[380px] max-w-2xl mx-auto">
+            <div className="h-16 w-16 rounded-2xl bg-surface2 border border-border/60 flex items-center justify-center text-mutedMain/40 mb-6 shadow-inner">
+              <Terminal className="h-8 w-8 text-accentCyan" />
+            </div>
+            
+            <h3 className="font-heading text-lg font-extrabold text-textMain/90 uppercase tracking-wide">
+              Sign In Required
+            </h3>
+            
+            <p className="text-sm text-mutedMain mt-2 max-w-sm leading-relaxed font-body">
+              Please sign into your CodeLens Cloud account to access your saved execution traces and debugging history.
+            </p>
+
+            <button
+              onClick={() => navigate('/auth?mode=login')}
+              className="mt-8 inline-flex items-center justify-center gap-2.5 px-6 py-2.5 rounded-xl font-heading text-xs font-extrabold uppercase tracking-widest text-background bg-accentCyan hover:opacity-90 active:scale-95 transition-all shadow-md cursor-pointer"
+            >
+              <span>Sign In to View History</span>
+            </button>
+          </div>
         ) : (
           // Empty State view
           <div className="glass-card rounded-2xl border border-border p-12 text-center flex flex-col items-center justify-center min-h-[380px] max-w-2xl mx-auto">
@@ -222,7 +245,7 @@ export default function History() {
 
             <button
               onClick={() => selectedLanguage !== 'All' ? setSelectedLanguage('All') : navigate('/analyze')}
-              className="mt-8 inline-flex items-center justify-center gap-2.5 px-6 py-2.5 rounded-xl font-heading text-xs font-extrabold uppercase tracking-widest text-background bg-accentCyan hover:opacity-90 active:scale-95 transition-all shadow-md"
+              className="mt-8 inline-flex items-center justify-center gap-2.5 px-6 py-2.5 rounded-xl font-heading text-xs font-extrabold uppercase tracking-widest text-background bg-accentCyan hover:opacity-90 active:scale-95 transition-all shadow-md cursor-pointer"
             >
               <span>{selectedLanguage !== 'All' ? 'Clear Filters' : 'Run First Analysis'}</span>
             </button>
