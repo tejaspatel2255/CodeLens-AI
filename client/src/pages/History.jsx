@@ -99,7 +99,7 @@ export default function History() {
             <h1 className="font-heading text-xl sm:text-2xl lg:text-3xl font-black uppercase tracking-wide flex items-center gap-2">
               <Terminal className="h-6 w-6 sm:h-7 sm:w-7 text-accentCyan shrink-0" /> <span>Scanned Archives</span>
             </h1>
-            <p className="text-xs text-mutedMain mt-1">
+            <p className="text-xs text-textMain/75 mt-1 font-medium">
               Browse through your past step-by-step code explainers and bug reports.
             </p>
           </div>
@@ -107,7 +107,7 @@ export default function History() {
           {/* Filtering Dropdown Control */}
           {history.length > 0 && (
             <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-mutedMain flex items-center gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-accentCyan flex items-center gap-1.5">
                 <Filter className="h-3.5 w-3.5 text-accentCyan" /> Filter:
               </span>
               <div className="relative">
@@ -168,33 +168,33 @@ export default function History() {
                 <div>
                   {/* Top language badge and timestamp */}
                   <div className="flex justify-between items-center mb-4">
-                    <span className="px-2.5 py-0.5 rounded-md border border-accentCyan/20 bg-accentCyan/5 text-[9px] uppercase font-code tracking-widest text-accentCyan">
+                    <span className="px-2.5 py-0.5 rounded-md border border-accentCyan/30 bg-accentCyan/10 text-[9px] uppercase font-code font-bold tracking-widest text-accentCyan">
                       {item.language || 'Plain Text'}
                     </span>
-                    <span className="text-[10px] text-mutedMain flex items-center gap-1 font-semibold">
-                      <Calendar className="h-3 w-3" />
+                    <span className="text-[10px] text-textMain/70 flex items-center gap-1 font-semibold">
+                      <Calendar className="h-3 w-3 text-accentCyan/80" />
                       {formatDate(item.created_at)}
                     </span>
                   </div>
 
                   {/* Summary content */}
-                  <h3 className="font-heading text-xs uppercase font-extrabold tracking-wider text-mutedMain mb-2 text-left">
+                  <h3 className="font-heading text-xs uppercase font-extrabold tracking-wider text-accentCyan/90 mb-2 text-left">
                     Explanation Summary
                   </h3>
-                  <p className="text-sm text-textMain/85 leading-relaxed font-body line-clamp-3 text-left">
+                  <p className="text-sm text-textMain leading-relaxed font-body line-clamp-3 text-left">
                     {item.summary || (item.original_code ? item.original_code.substring(0, 100) + '...' : 'No summary generated')}
                   </p>
                 </div>
 
                 {/* Card footer details & view button */}
                 <div className="pt-4 mt-6 border-t border-border/40 flex justify-between items-center">
-                  <span className="text-[9px] font-mono text-mutedMain/60 uppercase">
+                  <span className="text-[10px] font-mono text-textMain/60 uppercase font-semibold">
                     ID: #{item.id.substring(0, 6)}
                   </span>
                   
                   <button
                     onClick={() => handleViewAnalysis(item)}
-                    className="inline-flex items-center gap-1.5 px-4.5 py-1.5 rounded-lg border border-accentCyan/30 bg-accentCyan/5 hover:border-accentCyan hover:bg-accentCyan text-background hover:text-background font-heading text-[10px] font-black uppercase tracking-widest text-accentCyan transition-all shadow-[0_0_10px_rgba(0,245,196,0.05)] hover:shadow-[0_0_15px_rgba(0,245,196,0.25)]"
+                    className="inline-flex items-center gap-1.5 px-4.5 py-1.5 rounded-lg border border-accentCyan/50 bg-accentCyan/10 hover:border-accentCyan hover:bg-accentCyan text-accentCyan hover:text-background font-heading text-[10px] font-black uppercase tracking-widest transition-all shadow-[0_0_10px_rgba(0,245,196,0.1)] hover:shadow-[0_0_15px_rgba(0,245,196,0.3)] cursor-pointer"
                   >
                     <span>View Trace</span>
                     <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
