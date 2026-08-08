@@ -584,53 +584,95 @@ export default function Auth() {
                       className="space-y-6 text-center"
                     >
                       <div className="flex flex-col items-center justify-center mb-2">
-                        <div className="relative">
-                          <div className="h-14 w-14 rounded-2xl bg-accentCyan/10 border border-accentCyan/30 flex items-center justify-center text-accentCyan mb-4 shadow-[0_0_20px_rgba(0,245,196,0.2)]">
-                            <KeyRound className="h-7 w-7" />
+                        {/* Glowing Cyber Shield & Core */}
+                        <div className="relative mb-4">
+                          <div className="h-16 w-16 rounded-2xl bg-surface2 border border-accentCyan/40 flex items-center justify-center text-accentCyan shadow-[0_0_25px_rgba(0,245,196,0.25)] relative z-10">
+                            <ShieldCheck className="h-8 w-8 text-accentCyan animate-pulse" />
                           </div>
                           <motion.div 
                             animate={{ rotate: 360 }}
-                            transition={{ repeat: Infinity, duration: 12, ease: "linear" }}
-                            className="absolute -inset-1 rounded-2xl border border-dashed border-accentCyan/40 pointer-events-none"
+                            transition={{ repeat: Infinity, duration: 10, ease: "linear" }}
+                            className="absolute -inset-2 rounded-3xl border border-dashed border-accentCyan/50 pointer-events-none"
                           />
+                          <div className="absolute -inset-1 rounded-2xl bg-accentCyan/10 blur-md pointer-events-none" />
                         </div>
-                        <h4 className="font-heading text-sm font-extrabold uppercase text-accentCyan tracking-wider">
-                          Confirm Email OTP
+
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accentCyan/10 border border-accentCyan/30 text-[9px] uppercase font-mono font-bold tracking-widest text-accentCyan mb-2">
+                          <Zap className="h-3 w-3 text-accentCyan" /> 256-Bit Encrypted Verification
+                        </div>
+
+                        <h4 className="font-heading text-base font-black uppercase text-textMain tracking-wide">
+                          Confirm 6-Digit OTP Code
                         </h4>
-                        <p className="text-[11px] text-mutedMain mt-1.5 max-w-[280px]">
-                          We sent a secure 6-digit confirmation code to: <br/>
-                          <strong className="text-textMain font-mono mt-0.5 block">{email}</strong>
+                        <p className="text-xs text-mutedMain mt-1.5 max-w-[300px] leading-relaxed">
+                          We dispatched a secure authentication key to: <br/>
+                          <strong className="text-accentCyan font-mono mt-1 inline-block px-2.5 py-0.5 rounded-lg bg-surface2 border border-border/80 text-xs">
+                            {email}
+                          </strong>
                         </p>
                       </div>
 
-                      {/* 6-digit individual box inputs */}
-                      <div className="flex items-center justify-center gap-2">
-                        {otpDigits.map((val, index) => (
-                          <input
-                            key={index}
-                            ref={(el) => (otpRefs.current[index] = el)}
-                            type="text"
-                            maxLength={1}
-                            value={val}
-                            onChange={(e) => handleOtpChange(index, e.target.value)}
-                            onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                            onPaste={handleOtpPaste}
-                            className="w-10 sm:w-12 h-12 rounded-xl bg-background border border-border/80 font-code font-black text-center text-lg text-accentCyan focus:border-accentCyan focus:shadow-[0_0_18px_rgba(0,245,196,0.25)] outline-none transition-all shadow-inner"
-                            required
-                          />
-                        ))}
+                      {/* Interactive 6-Digit OTP Box Grid */}
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-center gap-2 sm:gap-2.5">
+                          {otpDigits.map((val, index) => (
+                            <div key={index} className="relative">
+                              <input
+                                ref={(el) => (otpRefs.current[index] = el)}
+                                type="text"
+                                maxLength={1}
+                                value={val}
+                                onChange={(e) => handleOtpChange(index, e.target.value)}
+                                onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                                onPaste={handleOtpPaste}
+                                className={`w-10 sm:w-12 h-13 rounded-xl font-code font-black text-center text-xl outline-none transition-all duration-200 shadow-inner ${
+                                  val 
+                                    ? 'bg-accentCyan/10 border-2 border-accentCyan text-accentCyan shadow-[0_0_20px_rgba(0,245,196,0.3)] scale-105' 
+                                    : 'bg-background border border-border/80 text-textMain focus:border-accentCyan/80 focus:shadow-[0_0_15px_rgba(0,245,196,0.2)]'
+                                }`}
+                                required
+                              />
+                              {/* Bottom Accent Active Line */}
+                              <div className={`h-0.5 rounded-full transition-all duration-300 mt-1 ${
+                                val ? 'bg-accentCyan w-full shadow-[0_0_8px_rgba(0,245,196,0.8)]' : 'bg-transparent w-0'
+                              }`} />
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Quick Clipboard Paste Shortcut */}
+                        <div className="flex justify-center">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const text = await navigator.clipboard.readText();
+                                if (/^\d{6}$/.test(text.trim())) {
+                                  const digits = text.trim().split('');
+                                  setOtpDigits(digits);
+                                  handleVerifyOtp(null, digits);
+                                }
+                              } catch (e) {
+                                console.warn("Clipboard read restricted");
+                              }
+                            }}
+                            className="text-[10px] font-mono uppercase tracking-wider text-mutedMain hover:text-accentCyan transition-colors flex items-center gap-1 cursor-pointer pt-1"
+                          >
+                            <span>📋 Paste 6-Digit Code From Clipboard</span>
+                          </button>
+                        </div>
                       </div>
 
                       <button
                         type="submit"
-                        disabled={loading}
-                        className="w-full py-3.5 rounded-xl bg-gradient-to-r from-accentCyan to-accentPurple text-background font-heading text-xs font-black uppercase tracking-wider shadow-lg shadow-accentCyan/10 hover:shadow-accentCyan/20 hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer flex items-center justify-center gap-2"
+                        disabled={loading || otpDigits.join('').length < 6}
+                        className="w-full py-3.5 rounded-xl bg-gradient-to-r from-accentCyan via-textMain to-accentPurple text-background font-heading text-xs font-black uppercase tracking-widest shadow-lg shadow-accentCyan/15 hover:shadow-accentCyan/30 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
-                        <span>Confirm Verification OTP</span>
-                        <Zap className="h-4 w-4" />
+                        <ShieldCheck className="h-4 w-4 text-background" />
+                        <span>Verify & Confirm Account</span>
                       </button>
 
-                      <div className="flex items-center justify-between text-xs font-medium border-t border-border/30 pt-4 mt-2">
+                      <div className="flex items-center justify-between text-xs font-medium border-t border-border/40 pt-4 mt-2">
                         <button
                           type="button"
                           onClick={() => {
@@ -638,10 +680,10 @@ export default function Auth() {
                             setSuccess(null);
                             setMode('register');
                           }}
-                          className="text-mutedMain hover:text-textMain flex items-center gap-1 cursor-pointer"
+                          className="text-mutedMain hover:text-textMain flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <ArrowLeft className="h-3.5 w-3.5" />
-                          <span>Back</span>
+                          <span>Back to Register</span>
                         </button>
 
                         <button
@@ -657,14 +699,15 @@ export default function Auth() {
                               });
                               const resData = await response.json();
                               if (!response.ok) throw new Error(resData.error || "Failed to resend code.");
-                              setSuccess("Fresh 6-digit OTP code dispatched to inbox!");
+                              setSuccess("Fresh 6-digit OTP code dispatched to your inbox!");
                             } catch (err) {
                               setError(err.message || "Failed to resend code. Try again in a minute.");
                             }
                           }}
-                          className="text-accentCyan hover:underline font-bold cursor-pointer"
+                          className="text-accentCyan hover:underline font-bold cursor-pointer transition-colors flex items-center gap-1"
                         >
-                          Resend OTP Code
+                          <RefreshCw className="h-3 w-3" />
+                          <span>Resend OTP Code</span>
                         </button>
                       </div>
                     </motion.form>
@@ -680,32 +723,32 @@ export default function Auth() {
                       className="py-6 flex flex-col items-center justify-center space-y-6"
                     >
                       {/* Futuristic Cyber Scanning Core */}
-                      <div className="relative w-28 h-28 flex items-center justify-center">
+                      <div className="relative w-32 h-32 flex items-center justify-center">
                         {/* Outer Rotating Ring 1 */}
                         <motion.div 
                           animate={{ rotate: 360 }}
-                          transition={{ repeat: Infinity, duration: 4, ease: "linear" }}
-                          className="absolute inset-0 rounded-full border-2 border-transparent border-t-accentCyan border-r-accentCyan/40 shadow-[0_0_25px_rgba(0,245,196,0.3)]"
+                          transition={{ repeat: Infinity, duration: 3.5, ease: "linear" }}
+                          className="absolute inset-0 rounded-full border-2 border-transparent border-t-accentCyan border-r-accentCyan/50 shadow-[0_0_30px_rgba(0,245,196,0.4)]"
                         />
                         {/* Outer Rotating Ring 2 (reverse) */}
                         <motion.div 
                           animate={{ rotate: -360 }}
-                          transition={{ repeat: Infinity, duration: 6, ease: "linear" }}
-                          className="absolute inset-2 rounded-full border-2 border-transparent border-b-accentPurple border-l-accentPurple/40"
+                          transition={{ repeat: Infinity, duration: 5, ease: "linear" }}
+                          className="absolute inset-2 rounded-full border-2 border-transparent border-b-accentPurple border-l-accentPurple/50"
                         />
                         {/* Pulse Aura */}
                         <motion.div 
-                          animate={{ scale: [1, 1.35, 1], opacity: [0.5, 0.15, 0.5] }}
-                          transition={{ repeat: Infinity, duration: 1.8, ease: "easeInOut" }}
-                          className="absolute inset-4 rounded-full bg-gradient-to-tr from-accentCyan/20 to-accentPurple/20 blur-md"
+                          animate={{ scale: [1, 1.4, 1], opacity: [0.6, 0.2, 0.6] }}
+                          transition={{ repeat: Infinity, duration: 1.6, ease: "easeInOut" }}
+                          className="absolute inset-4 rounded-full bg-gradient-to-tr from-accentCyan/20 to-accentPurple/20 blur-lg"
                         />
                         {/* Center Core Icon */}
-                        <div className="relative z-10 h-14 w-14 rounded-2xl bg-surface/90 border border-accentCyan/50 flex items-center justify-center shadow-2xl backdrop-blur-md">
-                          <Loader2 className="h-7 w-7 text-accentCyan animate-spin" />
+                        <div className="relative z-10 h-16 w-16 rounded-2xl bg-surface/95 border border-accentCyan/60 flex items-center justify-center shadow-2xl backdrop-blur-md">
+                          <Loader2 className="h-8 w-8 text-accentCyan animate-spin" />
                         </div>
                       </div>
 
-                      <div className="space-y-2 max-w-[280px] text-center">
+                      <div className="space-y-2 max-w-[300px] text-center">
                         <h4 className="font-heading text-sm font-extrabold uppercase text-accentCyan tracking-wider flex items-center justify-center gap-2">
                           <span>Authenticating Token</span>
                           <span className="flex gap-1">
@@ -716,19 +759,19 @@ export default function Auth() {
                         </h4>
                         
                         <p className="text-xs font-mono text-mutedMain animate-pulse">
-                          {scanStep === 0 && "Decrypting 6-digit OTP hash..."}
-                          {scanStep === 1 && "Verifying token authenticity..."}
-                          {scanStep === 2 && "Syncing sandbox access keys..."}
+                          {scanStep === 0 && "[01/03] Decrypting 6-digit OTP hash..."}
+                          {scanStep === 1 && "[02/03] Validating Brevo token..."}
+                          {scanStep === 2 && "[03/03] Authorizing CodeLens account..."}
                         </p>
                       </div>
 
                       {/* Futuristic Cyber Progress Bar */}
-                      <div className="w-full max-w-[220px] h-1.5 rounded-full bg-background border border-border/50 overflow-hidden relative">
+                      <div className="w-full max-w-[240px] h-2 rounded-full bg-background border border-border/60 overflow-hidden relative shadow-inner">
                         <motion.div 
                           initial={{ width: "0%" }}
                           animate={{ width: "100%" }}
                           transition={{ duration: 1.6, ease: "easeInOut" }}
-                          className="h-full bg-gradient-to-r from-accentCyan via-accentPurple to-accentCyan rounded-full shadow-[0_0_10px_rgba(0,245,196,0.6)]"
+                          className="h-full bg-gradient-to-r from-accentCyan via-accentPurple to-accentCyan rounded-full shadow-[0_0_12px_rgba(0,245,196,0.8)]"
                         />
                       </div>
                     </motion.div>
