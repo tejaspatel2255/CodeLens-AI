@@ -996,7 +996,11 @@ export default function Auth({ initialMode }) {
                                 if (/^\d{6}$/.test(text.trim())) {
                                   const digits = text.trim().split('');
                                   setOtpDigits(digits);
-                                  handleVerifyOtp(null, digits);
+                                  if (mode === 'forgot_otp') {
+                                    handleVerifyResetOtp(null, digits);
+                                  } else {
+                                    handleVerifyOtp(null, digits);
+                                  }
                                 }
                               } catch (e) {
                                 console.warn("Clipboard read restricted");
@@ -1015,7 +1019,7 @@ export default function Auth({ initialMode }) {
                         className="w-full py-3.5 rounded-xl bg-gradient-to-r from-accentCyan via-textMain to-accentPurple text-background font-heading text-xs font-black uppercase tracking-widest shadow-lg shadow-accentCyan/15 hover:shadow-accentCyan/30 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
                         <ShieldCheck className="h-4 w-4 text-background" />
-                        <span>Verify & Confirm Account</span>
+                        <span>{mode === 'forgot_otp' ? "Verify Reset Code" : "Verify & Confirm Account"}</span>
                       </button>
 
                       <div className="flex items-center justify-between text-xs font-medium border-t border-border/40 pt-4 mt-2">
