@@ -28,6 +28,7 @@ export default function App() {
               <Route path="/generate" element={<Generate />} />
               <Route path="/history" element={<History />} />
               <Route path="/auth" element={<Auth />} />
+              <Route path="/forgot-password" element={<Auth initialMode="forgot_email" />} />
             </Routes>
           </main>
         </div>

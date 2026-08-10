@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS public.codelens_otps (
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- Migration snippet for password reset OTP attempt tracking and purpose
+ALTER TABLE public.codelens_otps ADD COLUMN IF NOT EXISTS attempts INTEGER DEFAULT 0;
+ALTER TABLE public.codelens_otps ADD COLUMN IF NOT EXISTS purpose VARCHAR(50) DEFAULT 'signup';
+
 -- Enable indexes for high-speed authentication lookups
 CREATE INDEX IF NOT EXISTS idx_codelens_users_email ON public.codelens_users(email);
 CREATE INDEX IF NOT EXISTS idx_codelens_otps_email ON public.codelens_otps(email);

@@ -19,18 +19,26 @@ import {
   RefreshCw,
   CheckCircle2,
   XCircle,
-  Zap
+  Zap,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
-export default function Auth() {
+export default function Auth({ initialMode }) {
   const { user, authenticateUser } = useApp();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   
-  // Stages: 'login' | 'register' | 'otp'
-  const [mode, setMode] = useState('login'); 
+  // Stages: 'login' | 'register' | 'otp' | 'forgot_email' | 'forgot_otp' | 'forgot_reset'
+  const [mode, setMode] = useState(() => initialMode || searchParams.get('mode') || 'login'); 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
@@ -161,7 +169,11 @@ export default function Auth() {
 
     // Auto verify if complete 6 digits entered
     if (value && index === 5 && newDigits.every(d => d !== '')) {
-      handleVerifyOtp(null, newDigits);
+      if (mode === 'forgot_otp') {
+        handleVerifyResetOtp(null, newDigits);
+      } else {
+        handleVerifyOtp(null, newDigits);
+      }
     }
   };
 
@@ -179,7 +191,168 @@ export default function Auth() {
       const digits = pasteData.split('');
       setOtpDigits(digits);
       if (otpRefs.current[5]) otpRefs.current[5].focus();
-      handleVerifyOtp(null, digits);
+      if (mode === 'forgot_otp') {
+        handleVerifyResetOtp(null, digits);
+      } else {
+        handleVerifyOtp(null, digits);
+      }
+    }
+  };
+
+  // Forgot Password Step A: Request OTP
+  const handleForgotEmail = async (e) => {
+    if (e) e.preventDefault();
+    if (!email || !email.trim()) {
+      setError("Please enter your registered email address.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const response = await fetch(`${getApiUrl()}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() })
+      });
+
+      const resData = await response.json();
+      if (!response.ok) throw new Error(resData.error || "Failed to process request.");
+
+      setSuccess(resData.message || "If this email is registered, a password reset OTP code has been sent.");
+      setOtpDigits(['', '', '', '', '', '']);
+      setOtpStatus('idle');
+      setMode('forgot_otp');
+    } catch (err) {
+      console.error("Forgot Password Email Error:", err);
+      setError(err.message || "Failed to send reset code. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Forgot Password Step B: Verify Reset OTP
+  const handleVerifyResetOtp = async (e, customDigits) => {
+    if (e) e.preventDefault();
+    const digits = customDigits || otpDigits;
+    const token = digits.join('');
+    if (token.length < 6) {
+      setError("Please enter the complete 6-digit verification code.");
+      return;
+    }
+
+    setOtpStatus('verifying');
+    setScanStep(0);
+    setLoading(true);
+    setError(null);
+    setSuccess(null);
+
+    const stepTimer1 = setTimeout(() => setScanStep(1), 400);
+    const stepTimer2 = setTimeout(() => setScanStep(2), 900);
+
+    const startTime = Date.now();
+
+    try {
+      const response = await fetch(`${getApiUrl()}/api/auth/verify-reset-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, otp: token })
+      });
+
+      const resData = await response.json();
+
+      const elapsedTime = Date.now() - startTime;
+      if (elapsedTime < 1600) {
+        await new Promise(r => setTimeout(r, 1600 - elapsedTime));
+      }
+
+      if (!response.ok) throw new Error(resData.error || "Invalid or expired OTP code.");
+
+      setOtpStatus('verified');
+      setVerifyMessage("Password reset OTP verified successfully!");
+      setResetToken(resData.resetToken);
+
+      setTimeout(() => {
+        setOtpStatus('idle');
+        setOtpDigits(['', '', '', '', '', '']);
+        setMode('forgot_reset');
+        setSuccess("OTP verified! Create your new secure password.");
+      }, 1600);
+
+    } catch (err) {
+      console.error("Reset OTP Verification Error:", err);
+      const elapsedTime = Date.now() - startTime;
+      if (elapsedTime < 1600) {
+        await new Promise(r => setTimeout(r, 1600 - elapsedTime));
+      }
+      setOtpStatus('unsuccessful');
+      setVerifyMessage(err.message || "Verification unsuccessful. Invalid OTP code.");
+    } finally {
+      clearTimeout(stepTimer1);
+      clearTimeout(stepTimer2);
+      setLoading(false);
+    }
+  };
+
+  // Forgot Password Step C: Set New Password
+  const handleResetPassword = async (e) => {
+    if (e) e.preventDefault();
+    if (!newPassword || !confirmPassword) {
+      setError("Please fill in both password fields.");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setError("New password and confirmation password do not match.");
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      setError("New password must be at least 6 characters long.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const response = await fetch(`${getApiUrl()}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resetToken, newPassword, confirmPassword })
+      });
+
+      const resData = await response.json();
+      if (!response.ok) throw new Error(resData.error || "Failed to update password.");
+
+      try {
+        confetti({
+          particleCount: 100,
+          spread: 80,
+          origin: { y: 0.6 },
+          colors: ['#00f5c4', '#a855f7', '#3b82f6', '#ffffff']
+        });
+      } catch (confettiErr) {
+        console.warn("Confetti effect failed:", confettiErr);
+      }
+
+      setSuccess("Password reset successfully! Redirecting to Sign In...");
+      setTimeout(() => {
+        setResetToken('');
+        setPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setMode('login');
+      }, 1800);
+
+    } catch (err) {
+      console.error("Reset Password Error:", err);
+      setError(err.message || "Failed to update password. Please try requesting a new OTP.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -344,9 +517,22 @@ export default function Auth() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase font-bold tracking-wider text-mutedMain">
-                    Account Password
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] uppercase font-bold tracking-wider text-mutedMain">
+                      Account Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setSuccess(null);
+                        setMode('forgot_email');
+                      }}
+                      className="text-[10px] font-bold text-accentCyan hover:underline cursor-pointer"
+                    >
+                      Forgot Password?
+                    </button>
+                  </div>
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-3.5 h-4.5 w-4.5 text-mutedMain" />
                     <input
@@ -562,8 +748,168 @@ export default function Auth() {
               </motion.form>
             )}
 
+            {/* FORGOT PASSWORD STEP A: EMAIL ENTRY */}
+            {mode === 'forgot_email' && (
+              <motion.form 
+                key="forgot-email-form"
+                initial={{ opacity: 0, x: 15 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -15 }}
+                onSubmit={handleForgotEmail}
+                className="space-y-5 text-left"
+              >
+                <div className="text-center space-y-1 mb-2">
+                  <div className="h-12 w-12 rounded-2xl bg-accentCyan/10 border border-accentCyan/30 flex items-center justify-center text-accentCyan mx-auto mb-3 shadow-[0_0_20px_rgba(0,245,196,0.15)]">
+                    <KeyRound className="h-6 w-6" />
+                  </div>
+                  <h4 className="font-heading text-sm font-black uppercase tracking-wider text-textMain">
+                    Forgot Password?
+                  </h4>
+                  <p className="text-xs text-mutedMain max-w-[280px] mx-auto">
+                    Enter your account email address. We'll send you a 6-digit OTP code to reset your password.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] uppercase font-bold tracking-wider text-mutedMain">
+                    Registered Email Address
+                  </label>
+                  <div className="relative">
+                    <Mail className="absolute left-3.5 top-3.5 h-4.5 w-4.5 text-mutedMain" />
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="e.g. developer@codelens.ai"
+                      className="w-full pl-10 pr-4 py-3 rounded-xl border border-border/80 bg-background font-body text-xs text-textMain placeholder:text-mutedMain/50 focus:border-accentCyan/50 focus:shadow-[0_0_12px_rgba(0,245,196,0.08)] outline-none transition-all"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || !email.trim()}
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-accentCyan to-accentPurple text-background font-heading text-xs font-black uppercase tracking-wider shadow-lg shadow-accentCyan/10 hover:shadow-accentCyan/20 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-40 transition-all cursor-pointer flex items-center justify-center gap-2"
+                >
+                  {loading ? "Dispatching Reset Code..." : (
+                    <>
+                      <span>Send Reset OTP Code</span>
+                      <Zap className="h-4 w-4 text-background" />
+                    </>
+                  )}
+                </button>
+
+                <div className="pt-2 text-center border-t border-border/30 mt-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setSuccess(null);
+                      setMode('login');
+                    }}
+                    className="text-xs text-mutedMain hover:text-textMain font-medium flex items-center gap-1 mx-auto cursor-pointer"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Back to Sign In</span>
+                  </button>
+                </div>
+              </motion.form>
+            )}
+
+            {/* FORGOT PASSWORD STEP C: NEW PASSWORD ENTRY */}
+            {mode === 'forgot_reset' && (
+              <motion.form 
+                key="forgot-reset-form"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                onSubmit={handleResetPassword}
+                className="space-y-5 text-left"
+              >
+                <div className="text-center space-y-1 mb-2">
+                  <div className="h-12 w-12 rounded-2xl bg-accentCyan/10 border border-accentCyan/30 flex items-center justify-center text-accentCyan mx-auto mb-3 shadow-[0_0_20px_rgba(0,245,196,0.15)]">
+                    <ShieldCheck className="h-6 w-6" />
+                  </div>
+                  <h4 className="font-heading text-sm font-black uppercase tracking-wider text-textMain">
+                    Set New Password
+                  </h4>
+                  <p className="text-xs text-mutedMain max-w-[280px] mx-auto">
+                    Establish a new secure password for <strong className="text-accentCyan">{email}</strong>.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] uppercase font-bold tracking-wider text-mutedMain">
+                    New Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-3.5 h-4.5 w-4.5 text-mutedMain" />
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Enter new password (min. 6 chars)"
+                      className="w-full pl-10 pr-10 py-3 rounded-xl border border-border/80 bg-background font-body text-xs text-textMain placeholder:text-mutedMain/50 focus:border-accentCyan/50 outline-none transition-all"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3.5 top-3.5 text-mutedMain hover:text-textMain cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] uppercase font-bold tracking-wider text-mutedMain">
+                    Confirm New Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-3.5 h-4.5 w-4.5 text-mutedMain" />
+                    <input
+                      type={showConfirmPassword ? "text" : "password"}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Retype new password"
+                      className="w-full pl-10 pr-10 py-3 rounded-xl border border-border/80 bg-background font-body text-xs text-textMain placeholder:text-mutedMain/50 focus:border-accentCyan/50 outline-none transition-all"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="absolute right-3.5 top-3.5 text-mutedMain hover:text-textMain cursor-pointer"
+                    >
+                      {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+
+                  {confirmPassword && newPassword !== confirmPassword && (
+                    <p className="text-[10px] text-accentRed font-medium flex items-center gap-1 pt-1">
+                      <AlertTriangle className="h-3 w-3" /> Passwords do not match
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || !newPassword || newPassword !== confirmPassword}
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-accentCyan via-textMain to-accentPurple text-background font-heading text-xs font-black uppercase tracking-wider shadow-lg shadow-accentCyan/15 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-40 transition-all cursor-pointer flex items-center justify-center gap-2"
+                >
+                  {loading ? "Updating Password..." : (
+                    <>
+                      <span>Update & Save Password</span>
+                      <ShieldCheck className="h-4 w-4" />
+                    </>
+                  )}
+                </button>
+              </motion.form>
+            )}
+
             {/* OTP VERIFICATION MODE WITH HIGH-CLASS ANIMATION */}
-            {mode === 'otp' && (
+            {(mode === 'otp' || mode === 'forgot_otp') && (
               <motion.div 
                 key="otp-container"
                 initial={{ scale: 0.95, opacity: 0 }}
@@ -580,7 +926,7 @@ export default function Auth() {
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -10 }}
-                      onSubmit={handleVerifyOtp}
+                      onSubmit={mode === 'forgot_otp' ? handleVerifyResetOtp : handleVerifyOtp}
                       className="space-y-6 text-center"
                     >
                       <div className="flex flex-col items-center justify-center mb-2">
@@ -678,12 +1024,12 @@ export default function Auth() {
                           onClick={() => {
                             setError(null);
                             setSuccess(null);
-                            setMode('register');
+                            setMode(mode === 'forgot_otp' ? 'forgot_email' : 'register');
                           }}
                           className="text-mutedMain hover:text-textMain flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <ArrowLeft className="h-3.5 w-3.5" />
-                          <span>Back to Register</span>
+                          <span>{mode === 'forgot_otp' ? 'Back to Email' : 'Back to Register'}</span>
                         </button>
 
                         <button
@@ -691,17 +1037,21 @@ export default function Auth() {
                           onClick={async () => {
                             setError(null);
                             setSuccess(null);
-                            try {
-                              const response = await fetch(`${getApiUrl()}/api/auth/signup`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ email, password })
-                              });
-                              const resData = await response.json();
-                              if (!response.ok) throw new Error(resData.error || "Failed to resend code.");
-                              setSuccess("Fresh 6-digit OTP code dispatched to your inbox!");
-                            } catch (err) {
-                              setError(err.message || "Failed to resend code. Try again in a minute.");
+                            if (mode === 'forgot_otp') {
+                              handleForgotEmail();
+                            } else {
+                              try {
+                                const response = await fetch(`${getApiUrl()}/api/auth/signup`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ email, password })
+                                });
+                                const resData = await response.json();
+                                if (!response.ok) throw new Error(resData.error || "Failed to resend code.");
+                                setSuccess("Fresh 6-digit OTP code dispatched to your inbox!");
+                              } catch (err) {
+                                setError(err.message || "Failed to resend code. Try again in a minute.");
+                              }
                             }
                           }}
                           className="text-accentCyan hover:underline font-bold cursor-pointer transition-colors flex items-center gap-1"
@@ -885,16 +1235,14 @@ export default function Auth() {
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                           <span>Try Entering OTP Again</span>
-                        </button>
-
-                        <div className="flex items-center justify-between text-xs font-medium border-t border-border/30 pt-3">
+                        </button                        <div className="flex items-center justify-between text-xs font-medium border-t border-border/30 pt-3">
                           <button
                             type="button"
                             onClick={() => {
                               setError(null);
                               setSuccess(null);
                               setOtpStatus('idle');
-                              setMode('register');
+                              setMode(mode === 'forgot_otp' ? 'forgot_email' : 'register');
                             }}
                             className="text-mutedMain hover:text-textMain flex items-center gap-1 cursor-pointer"
                           >
@@ -907,25 +1255,29 @@ export default function Auth() {
                             onClick={async () => {
                               setError(null);
                               setSuccess(null);
-                              try {
-                                const response = await fetch(`${getApiUrl()}/api/auth/signup`, {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ email, password })
-                                });
-                                const resData = await response.json();
-                                if (!response.ok) throw new Error(resData.error || "Failed to resend code.");
-                                setSuccess("Fresh 6-digit OTP code dispatched to inbox!");
-                                setOtpStatus('idle');
-                              } catch (err) {
-                                setError(err.message || "Failed to resend code. Try again in a minute.");
+                              if (mode === 'forgot_otp') {
+                                handleForgotEmail();
+                              } else {
+                                try {
+                                  const response = await fetch(`${getApiUrl()}/api/auth/signup`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ email, password })
+                                  });
+                                  const resData = await response.json();
+                                  if (!response.ok) throw new Error(resData.error || "Failed to resend code.");
+                                  setSuccess("Fresh 6-digit OTP code dispatched to inbox!");
+                                  setOtpStatus('idle');
+                                } catch (err) {
+                                  setError(err.message || "Failed to resend code. Try again in a minute.");
+                                }
                               }
                             }}
                             className="text-accentCyan hover:underline font-bold cursor-pointer"
                           >
                             Resend OTP Code
                           </button>
-                        </div>
+                        </div>iv>
                       </div>
                     </motion.div>
                   )}

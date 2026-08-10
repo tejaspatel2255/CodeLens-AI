@@ -51,9 +51,11 @@ Describe any programming task to generate clean, production-grade code with time
 - All analyses are isolated per user in Supabase.
 - Supports secure public/private shareable links with ownership authorization protection.
 
-### 🔐 Hardened Production Security
-- **OTP Auth**: Powered by Brevo REST API over HTTPS (Port 443) with secure production response masking.
-- **API Protection**: Express rate limiting across auth, OTP verification, and AI endpoints.
+### 🔐 Secure OTP Auth & Password Reset
+- **Brevo REST API Integration**: Transactional 6-digit OTP verification powered by Brevo REST API over HTTPS (Port 443) with secure production response masking.
+- **Forgot Password Workflow**: Multi-stage reset flow (Email entry -> 6-digit OTP verification -> Single-purpose JWT issuing -> Secure bcrypt password update).
+- **User Enumeration Protection**: Identical generic success response for email submission requests to prevent user enumeration attacks.
+- **API Protection**: Express rate limiting (`otpLimiter` & `authLimiter`) across authentication, OTP verification, and AI endpoints.
 - **Error Privacy**: Abort controller timeouts map cleanly to standard `504 Gateway Timeout` responses with sanitized internal stack traces.
 
 
