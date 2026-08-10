@@ -873,7 +873,7 @@ export default function Auth({ initialMode }) {
                       type={showPassword ? "text" : "password"}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Enter new password (min. 6 chars)"
+                      placeholder="Enter new password"
                       className="w-full pl-10 pr-10 py-3 rounded-xl border border-border/80 bg-background font-body text-xs text-textMain placeholder:text-mutedMain/50 focus:border-accentCyan/50 outline-none transition-all"
                       required
                     />
