@@ -560,7 +560,7 @@ export default function Auth({ initialMode }) {
                   )}
                 </button>
 
-                <div className="pt-2 text-center border-t border-border/30 mt-4 space-y-2">
+                <div className="pt-2 text-center border-t border-border/30 mt-4">
                   <p className="text-xs text-mutedMain">
                     Don't have a CodeLens account?{" "}
                     <button
@@ -573,20 +573,6 @@ export default function Auth({ initialMode }) {
                       className="text-accentCyan font-bold hover:underline cursor-pointer"
                     >
                       Sign Up Now
-                    </button>
-                  </p>
-                  <p className="text-xs text-mutedMain">
-                    Forgot your password?{" "}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError(null);
-                        setSuccess(null);
-                        setMode('forgot_email');
-                      }}
-                      className="text-accentCyan font-bold hover:underline cursor-pointer"
-                    >
-                      Reset Password
                     </button>
                   </p>
                 </div>
