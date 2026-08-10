@@ -68,6 +68,16 @@ export default function Auth({ initialMode }) {
   };
   const isPasswordValid = Object.values(requirements).every(Boolean);
 
+  // Real-time password requirement evaluator for Reset Password
+  const newPasswordRequirements = {
+    length: newPassword.length >= 8,
+    uppercase: /[A-Z]/.test(newPassword),
+    lowercase: /[a-z]/.test(newPassword),
+    number: /[0-9]/.test(newPassword),
+    special: /[^A-Za-z0-9]/.test(newPassword),
+  };
+  const isNewPasswordValid = Object.values(newPasswordRequirements).every(Boolean);
+
   const getApiUrl = () => import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
   // Handle Signup Logic
@@ -309,8 +319,8 @@ export default function Auth({ initialMode }) {
       return;
     }
 
-    if (newPassword.length < 6) {
-      setError("New password must be at least 6 characters long.");
+    if (!isNewPasswordValid) {
+      setError("New password does not meet all security constraints (8+ characters, 1 uppercase, 1 lowercase, 1 number, 1 symbol).");
       return;
     }
 
@@ -907,9 +917,100 @@ export default function Auth({ initialMode }) {
                   )}
                 </div>
 
+                {/* PASSWORDS STRENGTH GRID CONSTRAINTS FOR RESET PASSWORD */}
+                <div className="p-3 bg-background/50 border border-border/30 rounded-xl space-y-2">
+                  <span className="text-[9px] uppercase tracking-wider font-extrabold text-mutedMain">
+                    Password Security Constraints
+                  </span>
+                  
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]">
+                    
+                    {/* Minimum 8 characters */}
+                    <div className="flex items-center gap-1.5 font-medium">
+                      {newPasswordRequirements.length ? (
+                        <div className="h-4 w-4 rounded-full bg-accentCyan/10 text-accentCyan flex items-center justify-center flex-shrink-0 animate-scale-up">
+                          <Check className="h-2.5 w-2.5" />
+                        </div>
+                      ) : (
+                        <div className="h-4 w-4 rounded-full bg-accentRed/10 text-accentRed flex items-center justify-center flex-shrink-0">
+                          <X className="h-2.5 w-2.5" />
+                        </div>
+                      )}
+                      <span className={newPasswordRequirements.length ? "text-accentCyan" : "text-mutedMain/60"}>
+                        8+ Characters
+                      </span>
+                    </div>
+
+                    {/* At least 1 uppercase */}
+                    <div className="flex items-center gap-1.5 font-medium">
+                      {newPasswordRequirements.uppercase ? (
+                        <div className="h-4 w-4 rounded-full bg-accentCyan/10 text-accentCyan flex items-center justify-center flex-shrink-0 animate-scale-up">
+                          <Check className="h-2.5 w-2.5" />
+                        </div>
+                      ) : (
+                        <div className="h-4 w-4 rounded-full bg-accentRed/10 text-accentRed flex items-center justify-center flex-shrink-0">
+                          <X className="h-2.5 w-2.5" />
+                        </div>
+                      )}
+                      <span className={newPasswordRequirements.uppercase ? "text-accentCyan" : "text-mutedMain/60"}>
+                        1+ Uppercase (A-Z)
+                      </span>
+                    </div>
+
+                    {/* At least 1 lowercase */}
+                    <div className="flex items-center gap-1.5 font-medium">
+                      {newPasswordRequirements.lowercase ? (
+                        <div className="h-4 w-4 rounded-full bg-accentCyan/10 text-accentCyan flex items-center justify-center flex-shrink-0 animate-scale-up">
+                          <Check className="h-2.5 w-2.5" />
+                        </div>
+                      ) : (
+                        <div className="h-4 w-4 rounded-full bg-accentRed/10 text-accentRed flex items-center justify-center flex-shrink-0">
+                          <X className="h-2.5 w-2.5" />
+                        </div>
+                      )}
+                      <span className={newPasswordRequirements.lowercase ? "text-accentCyan" : "text-mutedMain/60"}>
+                        1+ Lowercase (a-z)
+                      </span>
+                    </div>
+
+                    {/* At least 1 number */}
+                    <div className="flex items-center gap-1.5 font-medium">
+                      {newPasswordRequirements.number ? (
+                        <div className="h-4 w-4 rounded-full bg-accentCyan/10 text-accentCyan flex items-center justify-center flex-shrink-0 animate-scale-up">
+                          <Check className="h-2.5 w-2.5" />
+                        </div>
+                      ) : (
+                        <div className="h-4 w-4 rounded-full bg-accentRed/10 text-accentRed flex items-center justify-center flex-shrink-0">
+                          <X className="h-2.5 w-2.5" />
+                        </div>
+                      )}
+                      <span className={newPasswordRequirements.number ? "text-accentCyan" : "text-mutedMain/60"}>
+                        1+ Number (0-9)
+                      </span>
+                    </div>
+
+                    {/* At least 1 special character */}
+                    <div className="flex items-center gap-1.5 font-medium sm:col-span-2">
+                      {newPasswordRequirements.special ? (
+                        <div className="h-4 w-4 rounded-full bg-accentCyan/10 text-accentCyan flex items-center justify-center flex-shrink-0 animate-scale-up">
+                          <Check className="h-2.5 w-2.5" />
+                        </div>
+                      ) : (
+                        <div className="h-4 w-4 rounded-full bg-accentRed/10 text-accentRed flex items-center justify-center flex-shrink-0">
+                          <X className="h-2.5 w-2.5" />
+                        </div>
+                      )}
+                      <span className={newPasswordRequirements.special ? "text-accentCyan" : "text-mutedMain/60"}>
+                        1+ Symbol (!, @, #, $, %, etc.)
+                      </span>
+                    </div>
+
+                  </div>
+                </div>
+
                 <button
                   type="submit"
-                  disabled={loading || !newPassword || newPassword !== confirmPassword}
+                  disabled={loading || !newPassword || newPassword !== confirmPassword || !isNewPasswordValid}
                   className="w-full py-3.5 rounded-xl bg-gradient-to-r from-accentCyan via-textMain to-accentPurple text-background font-heading text-xs font-black uppercase tracking-wider shadow-lg shadow-accentCyan/15 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-40 transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   {loading ? "Updating Password..." : (
