@@ -36,11 +36,11 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS
   ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
   : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5000'];
 
-// Enable CORS with exact origin matching against ALLOWED_ORIGINS allowlist
+// Enable CORS with exact origin matching against ALLOWED_ORIGINS allowlist and Vercel subdomains
 app.use(cors({
   origin: function (origin, callback) {
     if (!origin) return callback(null, true);
-    if (allowedOrigins.includes(origin)) {
+    if (allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
       return callback(null, true);
     }
     return callback(new Error('CORS not allowed for: ' + origin), false);
