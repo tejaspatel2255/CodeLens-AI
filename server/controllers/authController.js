@@ -295,8 +295,8 @@ export const forgotPassword = async (req, res) => {
       console.error("Forgot Password User Lookup DB Error:", userErr);
     }
 
-    // Only dispatch OTP if user exists and account is verified
-    if (user && user.is_verified) {
+    // Only dispatch OTP if user exists in database
+    if (user) {
       // Generate 6-Digit random numeric OTP
       const otp = Math.floor(100000 + Math.random() * 900000).toString();
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15-minute expiration
@@ -488,10 +488,10 @@ export const resetPassword = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(newPassword, salt);
 
-    // Update existing user row's password_hash only
+    // Update user password_hash and mark account verified
     const { error: updateErr } = await supabase
       .from('codelens_users')
-      .update({ password_hash: passwordHash })
+      .update({ password_hash: passwordHash, is_verified: true })
       .eq('email', decoded.email.trim().toLowerCase());
 
     if (updateErr) return handleDbError(updateErr, res);
