@@ -1249,7 +1249,9 @@ export default function Auth({ initialMode }) {
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                           <span>Try Entering OTP Again</span>
-                        </button                        <div className="flex items-center justify-between text-xs font-medium border-t border-border/30 pt-3">
+                        </button>
+
+                        <div className="flex items-center justify-between text-xs font-medium border-t border-border/30 pt-3">
                           <button
                             type="button"
                             onClick={() => {
@@ -1291,7 +1293,7 @@ export default function Auth({ initialMode }) {
                           >
                             Resend OTP Code
                           </button>
-                        </div>iv>
+                        </div>
                       </div>
                     </motion.div>
                   )}
