@@ -480,9 +480,9 @@ export default function Analyze() {
 
       {/* Floating step progress indicator bar */}
       {currentAnalysis && currentAnalysis.steps?.length > 0 && activeTab === 'traces' && (
-        <div className="fixed top-16 left-0 right-0 h-1 z-30 bg-border/40 overflow-hidden">
+        <div className="fixed top-[64px] left-0 right-0 h-[2px] z-30 pointer-events-none overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-accentCyan via-accentPurple to-accentYellow shadow-[0_1px_8px_rgba(0,245,196,0.6)] transition-all duration-150"
+            className="h-full bg-gradient-to-r from-accentCyan to-accentPurple transition-all duration-150"
             style={{ width: `${scrollProgress}%` }}
           />
         </div>
