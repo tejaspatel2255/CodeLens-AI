@@ -47,20 +47,26 @@ export default function Auth({ initialMode }) {
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
   const [otpStatus, setOtpStatus] = useState('idle'); // 'idle' | 'verifying' | 'verified' | 'unsuccessful'
   const [verifyMessage, setVerifyMessage] = useState('');
-  const [scanStep, setScanStep] = useState(0);
-  const [resendCooldown, setResendCooldown] = useState(60);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const otpRefs = useRef([]);
 
-  // 60-Second Resend OTP Cooldown Timer
+  // Reset cooldown to 60s whenever entering an OTP mode
+  useEffect(() => {
+    if (mode === 'otp' || mode === 'forgot_otp') {
+      setResendCooldown(60);
+    }
+  }, [mode]);
+
+  // 60-Second Resend OTP Cooldown Interval Timer
   useEffect(() => {
     let timer;
-    if ((mode === 'otp' || mode === 'forgot_otp') && resendCooldown > 0) {
+    if (resendCooldown > 0) {
       timer = setInterval(() => {
-        setResendCooldown((prev) => Math.max(0, prev - 1));
+        setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
       }, 1000);
     }
     return () => clearInterval(timer);
-  }, [mode, resendCooldown]);
+  }, [resendCooldown]);
 
   // Redirect to home/analyze if already authenticated
   useEffect(() => {
@@ -1198,7 +1204,7 @@ export default function Auth({ initialMode }) {
                         >
                           <RefreshCw className={`h-3 w-3 ${resendCooldown > 0 ? '' : 'animate-spin-hover'}`} />
                           <span>
-                            {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend OTP Code'}
+                            {resendCooldown > 0 ? `Resend OTP Code (${resendCooldown}s)` : 'Resend OTP Code'}
                           </span>
                         </button>
                       </div>
@@ -1428,7 +1434,7 @@ export default function Auth({ initialMode }) {
                           >
                             <RefreshCw className={`h-3 w-3 ${resendCooldown > 0 ? '' : 'animate-spin-hover'}`} />
                             <span>
-                              {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend OTP Code'}
+                              {resendCooldown > 0 ? `Resend OTP Code (${resendCooldown}s)` : 'Resend OTP Code'}
                             </span>
                           </button>
                         </div>
