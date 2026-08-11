@@ -12,7 +12,15 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
   const cycleSpeechRate = () => {
     const rates = [1.0, 1.25, 1.5];
     const nextIdx = (rates.indexOf(speechRate) + 1) % rates.length;
-    setSpeechRate(rates[nextIdx]);
+    const newRate = rates[nextIdx];
+    setSpeechRate(newRate);
+
+    // If currently speaking, immediately restart narration at the new speed!
+    if (isSpeaking) {
+      startSpeaking(newRate);
+    } else if (isSpeakingDetailed) {
+      startSpeakingDetailed(newRate);
+    }
   };
 
   // Stop any active speech synthesis when component unmounts
@@ -23,18 +31,7 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
   }, []);
 
   // 1. QUICK SUMMARY NARRATOR
-  const handleSpeak = () => {
-    if (isSpeakingDetailed) {
-      window.speechSynthesis.cancel();
-      setIsSpeakingDetailed(false);
-    }
-
-    if (isSpeaking) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
-      return;
-    }
-
+  const startSpeaking = (rateToUse = speechRate) => {
     window.speechSynthesis.cancel();
     if (!flow) return;
 
@@ -51,7 +48,7 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     );
     if (preferredVoice) utterance.voice = preferredVoice;
 
-    utterance.rate = speechRate;
+    utterance.rate = Number(rateToUse);
     utterance.pitch = 1.0;
 
     utterance.onend = () => setIsSpeaking(false);
@@ -61,19 +58,23 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     window.speechSynthesis.speak(utterance);
   };
 
-  // 2. DETAILED LINE-BY-LINE TUTOR MONOLOGUE
-  const handleSpeakDetailed = () => {
-    if (isSpeaking) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
-    }
-
+  const handleSpeak = () => {
     if (isSpeakingDetailed) {
       window.speechSynthesis.cancel();
       setIsSpeakingDetailed(false);
+    }
+
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
       return;
     }
 
+    startSpeaking(speechRate);
+  };
+
+  // 2. DETAILED LINE-BY-LINE TUTOR MONOLOGUE
+  const startSpeakingDetailed = (rateToUse = speechRate) => {
     window.speechSynthesis.cancel();
     if (!steps || steps.length === 0) return;
 
@@ -125,7 +126,7 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     );
     if (preferredVoice) utterance.voice = preferredVoice;
 
-    utterance.rate = speechRate * 0.95; // Scaled tutoring speed
+    utterance.rate = Number(rateToUse);
     utterance.pitch = 1.05;
 
     utterance.onend = () => setIsSpeakingDetailed(false);
@@ -133,6 +134,21 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
 
     setIsSpeakingDetailed(true);
     window.speechSynthesis.speak(utterance);
+  };
+
+  const handleSpeakDetailed = () => {
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+    }
+
+    if (isSpeakingDetailed) {
+      window.speechSynthesis.cancel();
+      setIsSpeakingDetailed(false);
+      return;
+    }
+
+    startSpeakingDetailed(speechRate);
   };
 
   return (
