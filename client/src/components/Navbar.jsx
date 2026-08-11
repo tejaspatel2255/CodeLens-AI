@@ -1,18 +1,58 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Terminal, History, Menu, X, Sparkles, User, LogOut, LogIn } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { 
+  Terminal, 
+  History, 
+  Menu, 
+  X, 
+  Sparkles, 
+  User, 
+  LogOut, 
+  LogIn,
+  ChevronDown,
+  ShieldCheck,
+  Copy,
+  Check,
+  KeyRound,
+  Zap
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export default function Navbar() {
   const { sidebarOpen, setSidebarOpen, user, logout } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const dropdownRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
 
+  // Close user profile dropdown on click outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setUserDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   const handleLogout = () => {
     logout();
+    setUserDropdownOpen(false);
     setMobileMenuOpen(false);
     navigate('/');
+  };
+
+  const handleCopyEmail = () => {
+    if (user?.email) {
+      navigator.clipboard.writeText(user.email);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   if (location.pathname === '/auth') {
@@ -42,9 +82,7 @@ export default function Navbar() {
                 CodeLens <span className="text-accentCyan font-body font-light">AI</span>
               </span>
             </Link>
-
           </div>
-
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center gap-6">
@@ -93,25 +131,135 @@ export default function Navbar() {
 
             {/* Desktop Auth Section */}
             {user ? (
-              <div className="flex items-center gap-3 pl-2 border-l border-border/50">
-                {/* Profile Pill */}
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface2/60 border border-border/80" title={user.email}>
-                  <div className="h-5 w-5 rounded-full bg-accentPurple/25 border border-accentPurple flex items-center justify-center text-[10px] font-black text-accentPurple select-none uppercase">
-                    {user.email ? user.email[0] : 'U'}
-                  </div>
-                  <span className="text-xs text-textMain/80 font-bold max-w-[90px] truncate font-mono">
-                    {user.email?.split('@')[0]}
-                  </span>
-                </div>
-                
-                {/* Sign Out Button */}
+              <div className="relative pl-2 border-l border-border/50" ref={dropdownRef}>
+                {/* Profile Trigger Button Pill */}
                 <button
-                  onClick={handleLogout}
-                  className="p-1.5 rounded-xl border border-border bg-surface hover:bg-accentRed/10 hover:border-accentRed/35 hover:text-accentRed transition-all duration-300 cursor-pointer"
-                  title="Sign Out Cloud Session"
+                  onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                  className={`flex items-center gap-2.5 px-3 py-1.5 rounded-xl border transition-all duration-300 cursor-pointer ${
+                    userDropdownOpen
+                      ? 'bg-surface2 border-accentCyan/50 shadow-[0_0_15px_rgba(0,245,196,0.15)]'
+                      : 'bg-surface2/60 border-border/80 hover:border-accentCyan/40 hover:bg-surface2'
+                  }`}
                 >
-                  <LogOut className="h-4 w-4" />
+                  <div className="relative">
+                    <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-accentCyan/20 to-accentPurple/20 border border-accentCyan/60 flex items-center justify-center text-xs font-black text-accentCyan select-none uppercase shadow-sm">
+                      {user.email ? user.email[0] : 'U'}
+                    </div>
+                    {/* Live Status Indicator Dot */}
+                    <span className="absolute -bottom-0.5 -right-0.5 flex h-2.5 w-2.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400 border border-background"></span>
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col text-left">
+                    <span className="text-xs font-bold text-textMain max-w-[100px] truncate font-mono">
+                      {user.email?.split('@')[0]}
+                    </span>
+                    <span className="text-[9px] font-mono text-accentCyan uppercase tracking-tight">
+                      Verified User
+                    </span>
+                  </div>
+
+                  <ChevronDown className={`h-3.5 w-3.5 text-mutedMain transition-transform duration-300 ${userDropdownOpen ? 'rotate-180 text-accentCyan' : ''}`} />
                 </button>
+
+                {/* Sleek Floating Profile Dropdown Card */}
+                <AnimatePresence>
+                  {userDropdownOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                      transition={{ duration: 0.2, ease: "easeOut" }}
+                      className="absolute right-0 mt-2.5 w-72 rounded-2xl glass-card border border-border/90 bg-background/95 p-4 shadow-2xl backdrop-blur-xl z-50 space-y-4"
+                    >
+                      {/* User Header & Badge info */}
+                      <div className="flex items-start justify-between gap-2 pb-3 border-b border-border/50 text-left">
+                        <div className="flex items-center gap-3">
+                          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-accentCyan/30 to-accentPurple/30 border border-accentCyan flex items-center justify-center text-sm font-black text-accentCyan uppercase shadow-inner">
+                            {user.email ? user.email[0] : 'U'}
+                          </div>
+                          <div className="flex flex-col overflow-hidden">
+                            <div className="flex items-center gap-1">
+                              <span className="text-xs font-bold text-textMain font-mono truncate">
+                                {user.email?.split('@')[0]}
+                              </span>
+                              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 flex-shrink-0" />
+                            </div>
+                            <span className="text-[10px] text-mutedMain truncate max-w-[140px]" title={user.email}>
+                              {user.email}
+                            </span>
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={handleCopyEmail}
+                          className="p-1.5 rounded-lg border border-border/60 bg-surface/60 hover:bg-surface2 text-mutedMain hover:text-accentCyan transition-colors cursor-pointer"
+                          title="Copy Email Address"
+                        >
+                          {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
+
+                      {/* Account Badges & Status */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2">
+                          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                          <div className="flex flex-col text-left">
+                            <span className="text-[9px] font-mono text-mutedMain uppercase">Status</span>
+                            <span className="text-[10px] font-extrabold text-emerald-400 uppercase tracking-tight">Verified</span>
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-xl bg-accentPurple/10 border border-accentPurple/20 flex items-center gap-2">
+                          <Zap className="h-3.5 w-3.5 text-accentPurple" />
+                          <div className="flex flex-col text-left">
+                            <span className="text-[9px] font-mono text-mutedMain uppercase">Sandbox Tier</span>
+                            <span className="text-[10px] font-extrabold text-accentPurple uppercase tracking-tight">Pro Cloud</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Quick Navigation Links */}
+                      <div className="space-y-1 pt-1">
+                        <Link
+                          to="/history"
+                          onClick={() => setUserDropdownOpen(false)}
+                          className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-textMain hover:bg-surface2 hover:text-accentCyan transition-colors group cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2">
+                            <History className="h-4 w-4 text-mutedMain group-hover:text-accentCyan transition-colors" />
+                            <span>Saved Trace History</span>
+                          </div>
+                          <span className="text-[9px] font-mono font-bold text-accentCyan bg-accentCyan/10 px-2 py-0.5 rounded-md">View</span>
+                        </Link>
+
+                        <Link
+                          to="/auth?mode=forgot_email"
+                          onClick={() => setUserDropdownOpen(false)}
+                          className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-textMain hover:bg-surface2 hover:text-accentCyan transition-colors group cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2">
+                            <KeyRound className="h-4 w-4 text-mutedMain group-hover:text-accentCyan transition-colors" />
+                            <span>Reset Account Password</span>
+                          </div>
+                        </Link>
+                      </div>
+
+                      {/* Sign Out Action Button */}
+                      <div className="pt-2 border-t border-border/50">
+                        <button
+                          onClick={handleLogout}
+                          className="w-full py-2.5 px-3 rounded-xl bg-accentRed/10 border border-accentRed/30 hover:bg-accentRed/20 hover:border-accentRed/50 text-accentRed font-heading text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 shadow-lg shadow-accentRed/5"
+                        >
+                          <LogOut className="h-4 w-4 text-accentRed" />
+                          <span>Sign Out Session</span>
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             ) : (
               <Link
@@ -168,21 +316,45 @@ export default function Navbar() {
 
           {/* Mobile Auth Sections */}
           {user ? (
-            <div className="px-4 py-2 flex flex-col gap-3">
-              <div className="flex items-center gap-3">
-                <div className="h-8 w-8 rounded-full bg-accentPurple/25 border border-accentPurple flex items-center justify-center text-xs font-black text-accentPurple uppercase">
-                  {user.email ? user.email[0] : 'U'}
-                </div>
-                <div className="flex flex-col text-left">
-                  <span className="text-sm font-semibold text-textMain">{user.email?.split('@')[0]}</span>
-                  <span className="text-[10px] text-mutedMain">{user.email}</span>
+            <div className="px-4 py-3 flex flex-col gap-3 rounded-2xl bg-surface/50 border border-border/60 m-2 text-left">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="h-9 w-9 rounded-xl bg-accentPurple/25 border border-accentPurple flex items-center justify-center text-xs font-black text-accentPurple uppercase">
+                    {user.email ? user.email[0] : 'U'}
+                  </div>
+                  <div className="flex flex-col">
+                    <div className="flex items-center gap-1">
+                      <span className="text-sm font-semibold text-textMain font-mono">{user.email?.split('@')[0]}</span>
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    </div>
+                    <span className="text-[10px] text-mutedMain truncate max-w-[170px]">{user.email}</span>
+                  </div>
                 </div>
               </div>
+
+              <div className="flex items-center gap-2 pt-1 border-t border-border/30">
+                <Link
+                  to="/history"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex-1 py-2 px-3 rounded-xl bg-surface2 border border-border text-[10px] font-bold text-textMain text-center hover:text-accentCyan transition-colors"
+                >
+                  History
+                </Link>
+                <Link
+                  to="/auth?mode=forgot_email"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex-1 py-2 px-3 rounded-xl bg-surface2 border border-border text-[10px] font-bold text-textMain text-center hover:text-accentCyan transition-colors"
+                >
+                  Password Reset
+                </Link>
+              </div>
+
               <button
                 onClick={handleLogout}
-                className="w-full py-2.5 rounded-xl border border-accentRed/30 bg-accentRed/5 text-accentRed font-heading text-xs font-black uppercase tracking-wider text-center cursor-pointer"
+                className="w-full py-2.5 rounded-xl border border-accentRed/30 bg-accentRed/10 text-accentRed font-heading text-xs font-black uppercase tracking-wider text-center cursor-pointer flex items-center justify-center gap-2"
               >
-                Sign Out Account
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign Out Account</span>
               </button>
             </div>
           ) : (
