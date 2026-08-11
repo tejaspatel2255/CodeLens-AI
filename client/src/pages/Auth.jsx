@@ -463,7 +463,7 @@ export default function Auth({ initialMode }) {
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-4rem)] w-full py-4 sm:py-6 bg-background flex flex-col items-center justify-center overflow-hidden">
+    <div className="relative min-h-[calc(100vh-4rem)] w-full py-16 bg-background flex flex-col items-center justify-center overflow-hidden">
       
       {/* Background radial overlays & grids */}
       <div className="bg-grid-lines" />
@@ -474,14 +474,14 @@ export default function Auth({ initialMode }) {
       <div className="relative z-10 w-full max-w-md px-4 sm:px-0">
         
         {/* CodeLens Brand Title */}
-        <div className="text-center mb-3">
-          <span className="font-heading text-[9px] font-black uppercase tracking-widest text-accentCyan bg-accentCyan/10 px-2.5 py-0.5 rounded-full border border-accentCyan/20 inline-flex items-center gap-1.5 justify-center mb-1">
-            <Sparkles className="h-3 w-3 text-accentCyan animate-pulse" /> Secure Gatekeeper
+        <div className="text-center mb-8">
+          <span className="font-heading text-[10px] font-black uppercase tracking-widest text-accentCyan bg-accentCyan/10 px-3 py-1 rounded-full border border-accentCyan/20 inline-flex items-center gap-1.5 justify-center mb-3">
+            <Sparkles className="h-3.5 w-3.5 text-accentCyan animate-pulse" /> Secure Gatekeeper
           </span>
-          <h2 className="font-heading text-lg sm:text-xl font-black uppercase tracking-wide text-textMain">
+          <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase tracking-wide text-textMain">
             CodeLens Cloud Account
           </h2>
-          <p className="text-[11px] text-mutedMain mt-0.5">
+          <p className="text-xs text-mutedMain mt-1">
             Access secure trace sandboxes and sync execution histories.
           </p>
         </div>
@@ -490,31 +490,31 @@ export default function Auth({ initialMode }) {
         <AnimatePresence mode="wait">
           {error && (
             <motion.div 
-              initial={{ opacity: 0, y: -6 }}
+              initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              className="mb-3 rounded-xl border border-accentRed/30 bg-accentRed/5 p-2.5 text-[11px] text-accentRed flex gap-2 items-center text-left"
+              exit={{ opacity: 0, y: -10 }}
+              className="mb-4 rounded-xl border border-accentRed/30 bg-accentRed/5 p-4 text-xs text-accentRed flex gap-2.5 items-start text-left"
             >
-              <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+              <AlertTriangle className="h-4.5 w-4.5 flex-shrink-0 mt-0.5" />
               <span>{error}</span>
             </motion.div>
           )}
 
           {success && (
             <motion.div 
-              initial={{ opacity: 0, y: -6 }}
+              initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              className="mb-3 rounded-xl border border-accentCyan/30 bg-accentCyan/5 p-2.5 text-[11px] text-accentCyan flex gap-2 items-center text-left font-semibold"
+              exit={{ opacity: 0, y: -10 }}
+              className="mb-4 rounded-xl border border-accentCyan/30 bg-accentCyan/5 p-4 text-xs text-accentCyan flex gap-2.5 items-start text-left font-semibold"
             >
-              <ShieldCheck className="h-4 w-4 flex-shrink-0" />
+              <ShieldCheck className="h-4.5 w-4.5 flex-shrink-0 mt-0.5" />
               <span>{success}</span>
             </motion.div>
           )}
         </AnimatePresence>
 
         {/* Form Container */}
-        <div className="glass-card rounded-2xl p-4 sm:p-6 border border-border bg-surface shadow-2xl relative">
+        <div className="glass-card rounded-2xl p-6 sm:p-8 border border-border bg-surface shadow-2xl relative">
           
           <AnimatePresence mode="wait">
             
@@ -1050,7 +1050,7 @@ export default function Auth({ initialMode }) {
                 initial={{ scale: 0.95, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
-                className="space-y-3.5 text-center"
+                className="space-y-6 text-center"
               >
                 <AnimatePresence mode="wait">
                   
@@ -1062,27 +1062,27 @@ export default function Auth({ initialMode }) {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -10 }}
                       onSubmit={mode === 'forgot_otp' ? handleVerifyResetOtp : handleVerifyOtp}
-                      className="space-y-3.5 text-center"
+                      className="space-y-6 text-center"
                     >
-                      <div className="flex flex-col items-center justify-center mb-1">
+                      <div className="flex flex-col items-center justify-center mb-2">
                         {/* Glowing Cyber Shield & Core */}
-                        <div className="relative mb-2">
-                          <div className="h-11 w-11 rounded-xl bg-surface2 border border-accentCyan/40 flex items-center justify-center text-accentCyan shadow-[0_0_20px_rgba(0,245,196,0.2)] relative z-10">
-                            <ShieldCheck className="h-6 w-6 text-accentCyan animate-pulse" />
+                        <div className="relative mb-4">
+                          <div className="h-16 w-16 rounded-2xl bg-surface2 border border-accentCyan/40 flex items-center justify-center text-accentCyan shadow-[0_0_25px_rgba(0,245,196,0.25)] relative z-10">
+                            <ShieldCheck className="h-8 w-8 text-accentCyan animate-pulse" />
                           </div>
                           <motion.div 
                             animate={{ rotate: 360 }}
                             transition={{ repeat: Infinity, duration: 10, ease: "linear" }}
-                            className="absolute -inset-1.5 rounded-2xl border border-dashed border-accentCyan/50 pointer-events-none"
+                            className="absolute -inset-2 rounded-3xl border border-dashed border-accentCyan/50 pointer-events-none"
                           />
-                          <div className="absolute -inset-1 rounded-xl bg-accentCyan/10 blur-sm pointer-events-none" />
+                          <div className="absolute -inset-1 rounded-2xl bg-accentCyan/10 blur-md pointer-events-none" />
                         </div>
 
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-accentCyan/10 border border-accentCyan/30 text-[9px] uppercase font-mono font-bold tracking-widest text-accentCyan mb-1.5">
-                          <Zap className="h-2.5 w-2.5 text-accentCyan" /> 256-Bit Encrypted Verification
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accentCyan/10 border border-accentCyan/30 text-[9px] uppercase font-mono font-bold tracking-widest text-accentCyan mb-2">
+                          <Zap className="h-3 w-3 text-accentCyan" /> 256-Bit Encrypted Verification
                         </div>
 
-                        <h4 className="font-heading text-sm font-black uppercase text-textMain tracking-wide">
+                        <h4 className="font-heading text-base font-black uppercase text-textMain tracking-wide">
                           Confirm 6-Digit OTP Code
                         </h4>
                         <p className="text-xs text-mutedMain mt-1.5 max-w-[300px] leading-relaxed">
@@ -1151,13 +1151,13 @@ export default function Auth({ initialMode }) {
                       <button
                         type="submit"
                         disabled={loading || otpDigits.join('').length < 6}
-                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-accentCyan via-textMain to-accentPurple text-background font-heading text-xs font-black uppercase tracking-widest shadow-lg shadow-accentCyan/15 hover:shadow-accentCyan/30 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer flex items-center justify-center gap-2"
+                        className="w-full py-3.5 rounded-xl bg-gradient-to-r from-accentCyan via-textMain to-accentPurple text-background font-heading text-xs font-black uppercase tracking-widest shadow-lg shadow-accentCyan/15 hover:shadow-accentCyan/30 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
                         <ShieldCheck className="h-4 w-4 text-background" />
                         <span>{mode === 'forgot_otp' ? "Verify Reset Code" : "Verify & Confirm Account"}</span>
                       </button>
 
-                      <div className="flex items-center justify-between text-xs font-medium border-t border-border/40 pt-2.5 mt-1">
+                      <div className="flex items-center justify-between text-xs font-medium border-t border-border/40 pt-4 mt-2">
                         <button
                           type="button"
                           onClick={() => {
