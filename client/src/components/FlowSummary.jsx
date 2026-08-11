@@ -59,8 +59,11 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     utterance.onend = () => setIsSpeaking(false);
     utterance.onerror = () => setIsSpeaking(false);
 
-    setIsSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    // Delay 80ms to allow browser audio thread to clear canceled buffer
+    setTimeout(() => {
+      setIsSpeaking(true);
+      window.speechSynthesis.speak(utterance);
+    }, 80);
   };
 
   const handleSpeak = () => {
@@ -134,8 +137,11 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     utterance.onend = () => setIsSpeakingDetailed(false);
     utterance.onerror = () => setIsSpeakingDetailed(false);
 
-    setIsSpeakingDetailed(true);
-    window.speechSynthesis.speak(utterance);
+    // Delay 80ms to allow browser audio thread to clear canceled buffer
+    setTimeout(() => {
+      setIsSpeakingDetailed(true);
+      window.speechSynthesis.speak(utterance);
+    }, 80);
   };
 
   const handleSpeakDetailed = () => {
