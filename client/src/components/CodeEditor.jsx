@@ -360,15 +360,7 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
             </div>
           </div>
 
-          <button
-            onClick={() => setIsScannerOpen(true)}
-            className="px-2 py-1 rounded-lg bg-accentCyan/10 hover:bg-accentCyan/20 border border-accentCyan/30 text-accentCyan font-heading text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
-            title="Import .zip project or public GitHub repo"
-          >
-            <FolderArchive className="h-3 w-3" />
-            <span className="hidden sm:inline">Import Project</span>
-            <span className="sm:hidden">Import</span>
-          </button>
+
 
           <button
             onClick={handlePaste}
