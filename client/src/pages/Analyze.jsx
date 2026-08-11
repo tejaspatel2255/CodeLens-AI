@@ -72,33 +72,72 @@ export default function Analyze() {
       <!DOCTYPE html>
       <html>
       <head>
-        <title>CodeLens AI - Analysis Report (${currentAnalysis.language || 'Code'})</title>
+        <title>CodeLens AI — Analysis Report (${currentAnalysis.language || 'Code'})</title>
         <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 40px; color: #1e293b; line-height: 1.6; }
-          h1 { color: #0284c7; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 5px; }
-          .subtitle { color: #64748b; font-size: 14px; margin-bottom: 30px; }
-          .section { margin-bottom: 30px; }
-          .section-title { font-size: 16px; font-weight: bold; text-transform: uppercase; color: #475569; letter-spacing: 1px; margin-bottom: 10px; }
-          .code-box { background: #0f172a; color: #f8fafc; padding: 16px; border-radius: 8px; font-family: monospace; white-space: pre-wrap; font-size: 13px; }
-          .step-card { border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin-bottom: 12px; background: #f8fafc; }
-          .step-num { font-weight: bold; color: #0284c7; }
-          .bug-card { border: 1px solid #fca5a5; background: #fff1f2; padding: 16px; border-radius: 8px; margin-bottom: 12px; }
-          .bug-title { color: #e11d48; font-weight: bold; }
-          .badge { display: inline-block; background: #e0f2fe; color: #0369a1; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; margin-right: 6px; }
+          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 40px; color: #0f172a; line-height: 1.6; background: #fff; }
+          .header { border-bottom: 3px solid #00f5c4; padding-bottom: 16px; margin-bottom: 24px; }
+          h1 { color: #0f172a; margin: 0 0 6px 0; font-size: 24px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+          .subtitle { color: #64748b; font-size: 13px; font-weight: 600; }
+          .complexity-bar { display: flex; gap: 12px; margin: 20px 0; }
+          .comp-card { background: #f8fafc; border: 1px solid #cbd5e1; padding: 12px 16px; border-radius: 8px; flex: 1; }
+          .comp-label { font-size: 10px; font-weight: 800; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
+          .comp-val { font-size: 18px; font-weight: 900; font-family: monospace; color: #0284c7; }
+          .section { margin-bottom: 28px; }
+          .section-title { font-size: 14px; font-weight: 800; text-transform: uppercase; color: #334155; letter-spacing: 1px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
+          .code-box { background: #080c14; color: #00f5c4; padding: 16px; border-radius: 8px; font-family: monospace; white-space: pre-wrap; font-size: 13px; line-height: 1.5; border: 1px solid #1e2d45; }
+          .step-card { border: 1px solid #e2e8f0; padding: 14px 16px; border-radius: 8px; margin-bottom: 10px; background: #f8fafc; }
+          .step-num { font-weight: 800; color: #7c6dfa; font-size: 13px; margin-bottom: 4px; display: block; }
+          .bug-card { border: 1px solid #fca5a5; background: #fff1f2; padding: 14px 16px; border-radius: 8px; margin-bottom: 10px; }
+          .bug-title { color: #e11d48; font-weight: 800; font-size: 13px; margin-bottom: 4px; }
+          .badge { display: inline-block; background: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; margin-right: 6px; margin-bottom: 6px; }
+          .opt-item { background: #fefce8; border: 1px solid #fef08a; color: #854d0e; padding: 10px 14px; border-radius: 8px; font-size: 12px; margin-bottom: 8px; font-weight: 600; }
           @media print { body { padding: 0; } }
         </style>
       </head>
       <body>
-        <h1>CodeLens AI — Debugging & Trace Report</h1>
-        <div class="subtitle">Generated on ${new Date().toLocaleDateString()} | Programming Language: <strong>${currentAnalysis.language || 'Detected'}</strong></div>
+        <div class="header">
+          <h1>CodeLens AI — Debugging & Trace Report</h1>
+          <div class="subtitle">Generated: ${new Date().toLocaleString()} | Target Language: <strong>${currentAnalysis.language || 'Detected'}</strong></div>
+        </div>
+
+        ${currentAnalysis.complexity ? `
+          <div class="complexity-bar">
+            <div class="comp-card">
+              <div class="comp-label">Time Complexity</div>
+              <div class="comp-val">${currentAnalysis.complexity.time || 'O(N)'}</div>
+              <div style="font-size: 11px; color: #64748b; margin-top: 4px;">${currentAnalysis.complexity.timeExplanation || ''}</div>
+            </div>
+            <div class="comp-card">
+              <div class="comp-label">Space Complexity</div>
+              <div class="comp-val" style="color: #7c6dfa;">${currentAnalysis.complexity.space || 'O(1)'}</div>
+              <div style="font-size: 11px; color: #64748b; margin-top: 4px;">${currentAnalysis.complexity.spaceExplanation || ''}</div>
+            </div>
+            ${currentAnalysis.complexity.optimalComparison ? `
+              <div class="comp-card">
+                <div class="comp-label">Efficiency Status</div>
+                <div class="comp-val" style="color: #10b981; font-size: 14px;">${currentAnalysis.complexity.optimalComparison}</div>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
 
         <div class="section">
-          <div class="section-title">1. Execution Flow Overview</div>
-          <p>${currentAnalysis.flow || 'No summary available.'}</p>
+          <div class="section-title">1. Execution Flow & Concept Overview</div>
+          <p style="font-style: italic; color: #334155; margin-bottom: 12px;">"${currentAnalysis.flow || 'No summary available.'}"</p>
           <div>
-            ${(currentAnalysis.concepts || []).map(c => `<span class="badge">${c}</span>`).join('')}
+            ${(currentAnalysis.concepts || []).map(c => {
+              const name = typeof c === 'string' ? c : c.name;
+              return `<span class="badge">${name}</span>`;
+            }).join('')}
           </div>
         </div>
+
+        ${(currentAnalysis.optimizations && currentAnalysis.optimizations.length > 0) ? `
+          <div class="section">
+            <div class="section-title">Suggested Performance Optimizations</div>
+            ${currentAnalysis.optimizations.map(opt => `<div class="opt-item">⚡ ${opt}</div>`).join('')}
+          </div>
+        ` : ''}
 
         <div class="section">
           <div class="section-title">2. Original Source Code</div>
@@ -107,27 +146,26 @@ export default function Analyze() {
 
         ${(currentAnalysis.bugs && currentAnalysis.bugs.length > 0) ? `
           <div class="section">
-            <div class="section-title">3. Detected Bugs (${currentAnalysis.bugs.length})</div>
+            <div class="section-title">3. Detected Code Bugs (${currentAnalysis.bugs.length})</div>
             ${currentAnalysis.bugs.map((b, i) => `
               <div class="bug-card">
                 <div class="bug-title">Defect #${i + 1}: ${b.issue}</div>
-                <p><strong>Buggy Line:</strong> <code>${b.line}</code></p>
-                <p><strong>Suggested Fix:</strong> <code>${b.fix}</code></p>
-                <p><strong>Reason:</strong> ${b.why || 'N/A'}</p>
+                <p style="margin: 4px 0;"><strong>Buggy Line:</strong> <code>${b.line}</code></p>
+                <p style="margin: 4px 0;"><strong>Suggested Fix:</strong> <code>${b.fix}</code></p>
+                <p style="margin: 4px 0;"><strong>Reasoning:</strong> ${b.why || 'N/A'}</p>
               </div>
             `).join('')}
           </div>
         ` : ''}
 
         <div class="section">
-          <div class="section-title">4. Step-by-Step Execution Traces</div>
+          <div class="section-title">4. Step-by-Step Execution Breakdown</div>
           ${(currentAnalysis.steps || []).map(s => `
             <div class="step-card">
-              <span class="step-num">Step #${s.step}: ${s.title || ''}</span>
-              <p><strong>Executing Line:</strong> <code>${s.line}</code></p>
-              <p><strong>Explanation:</strong> ${s.explanation}</p>
-              <p><strong>Under the Hood:</strong> ${s.backend || 'N/A'}</p>
-              ${s.analogy ? `<p><em>Analogy: ${s.analogy}</em></p>` : ''}
+              <span class="step-num">Step #${s.step}: ${s.title || 'Execution Frame'}</span>
+              <p style="margin: 4px 0;"><strong>Statement:</strong> <code>${s.line}</code></p>
+              <p style="margin: 4px 0;"><strong>Explanation:</strong> ${s.explanation}</p>
+              ${s.backend ? `<p style="margin: 4px 0; font-size: 12px; color: #64748b;"><strong>Under the Hood:</strong> ${s.backend}</p>` : ''}
             </div>
           `).join('')}
         </div>
@@ -145,6 +183,7 @@ export default function Analyze() {
 
     printWindow.document.write(htmlContent);
     printWindow.document.close();
+    showToast("Opening PDF Print Preview...");
   };
 
   // 1. Export Markdown (.md) Generator
@@ -153,17 +192,28 @@ export default function Analyze() {
 
     let md = `# CodeLens AI — Execution Trace & Debugging Report\n\n`;
     md += `**Generated:** ${new Date().toLocaleString()}\n`;
-    md += `**Language:** ${currentAnalysis.language || 'Detected'}\n`;
+    md += `**Target Language:** ${currentAnalysis.language || 'Detected'}\n`;
     if (currentAnalysis.complexity) {
-      md += `**Time Complexity:** ${currentAnalysis.complexity.time || 'N/A'} | **Space Complexity:** ${currentAnalysis.complexity.space || 'N/A'}\n`;
+      md += `**Time Complexity:** \`${currentAnalysis.complexity.time || 'N/A'}\` | **Space Complexity:** \`${currentAnalysis.complexity.space || 'N/A'}\`\n`;
+      if (currentAnalysis.complexity.optimalComparison) {
+        md += `**Status:** ${currentAnalysis.complexity.optimalComparison}\n`;
+      }
     }
     md += `\n---\n\n`;
 
-    md += `## 1. Execution Flow Overview\n\n${currentAnalysis.flow || 'N/A'}\n\n`;
+    md += `## 1. Execution Flow Overview\n\n> "${currentAnalysis.flow || 'N/A'}"\n\n`;
 
     if (currentAnalysis.concepts && currentAnalysis.concepts.length > 0) {
       const conceptNames = currentAnalysis.concepts.map(c => typeof c === 'string' ? c : c.name).filter(Boolean);
-      md += `**Core Concepts:** ${conceptNames.join(', ')}\n\n`;
+      md += `**Scanned Concepts:** ${conceptNames.map(c => `\`${c}\``).join(', ')}\n\n`;
+    }
+
+    if (currentAnalysis.optimizations && currentAnalysis.optimizations.length > 0) {
+      md += `### Suggested Optimizations\n`;
+      currentAnalysis.optimizations.forEach(opt => {
+        md += `- ⚡ ${opt}\n`;
+      });
+      md += `\n`;
     }
 
     md += `## 2. Original Source Code\n\n\`\`\`${(currentAnalysis.language || '').toLowerCase()}\n${currentAnalysis.original_code || ''}\n\`\`\`\n\n`;
@@ -171,7 +221,7 @@ export default function Analyze() {
     if (currentAnalysis.bugs && currentAnalysis.bugs.length > 0) {
       md += `## 3. Detected Defect Audit (${currentAnalysis.bugs.length})\n\n`;
       currentAnalysis.bugs.forEach((b, i) => {
-        md += `### Bug #${i + 1}: ${b.issue}\n`;
+        md += `### Defect #${i + 1}: ${b.issue}\n`;
         md += `- **Buggy Line:** \`${b.line}\` \n`;
         md += `- **Suggested Fix:** \`${b.fix}\` \n`;
         md += `- **Analysis:** ${b.why || 'N/A'}\n\n`;
@@ -182,7 +232,7 @@ export default function Analyze() {
       md += `## 4. Step-by-Step Execution Breakdown\n\n`;
       currentAnalysis.steps.forEach((s) => {
         md += `### Step #${s.step}: ${s.title || 'Execution Frame'}\n`;
-        md += `- **Code Statement:** \`${s.line}\` \n`;
+        md += `- **Statement:** \`${s.line}\` \n`;
         md += `- **Explanation:** ${s.explanation}\n`;
         if (s.backend) md += `- **Under the Hood:** ${s.backend}\n`;
         if (s.analogy) md += `- **Analogy:** *${s.analogy}*\n`;
@@ -194,12 +244,12 @@ export default function Analyze() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `CodeLens_Report_${currentAnalysis.language || 'Code'}.md`;
+    a.download = `CodeLens_Report_${(currentAnalysis.language || 'Code').toLowerCase()}_${Date.now()}.md`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast("Downloaded Markdown (.md) report!");
+    showToast("Downloaded Markdown (.md) debugging report!");
   };
 
   // 2. Export JSON Trace Dump Generator
