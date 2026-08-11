@@ -9,6 +9,13 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
   const [showComplexityDetails, setShowComplexityDetails] = useState(false);
   const [speechRate, setSpeechRate] = useState(1.0); // 1.0, 1.25, 1.5
 
+  const getScaledRate = (rate) => {
+    const r = Number(rate);
+    if (r === 1.25) return 1.45;
+    if (r === 1.5) return 1.9;
+    return 1.0;
+  };
+
   const cycleSpeechRate = () => {
     const rates = [1.0, 1.25, 1.5];
     const nextIdx = (rates.indexOf(speechRate) + 1) % rates.length;
@@ -41,14 +48,12 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     const utterance = new SpeechSynthesisUtterance(announcement);
     
     const voices = window.speechSynthesis.getVoices();
-    const preferredVoice = voices.find(
-      (v) =>
-        v.lang.startsWith('en-') &&
-        (v.name.includes('Google') || v.name.includes('Natural') || v.name.includes('Microsoft'))
-    );
-    if (preferredVoice) utterance.voice = preferredVoice;
+    // Prefer local system voices so utterance.rate scaling is respected by Chrome/Safari/Edge
+    const selectedVoice = voices.find(v => v.lang.startsWith('en') && v.localService) ||
+                          voices.find(v => v.lang.startsWith('en'));
+    if (selectedVoice) utterance.voice = selectedVoice;
 
-    utterance.rate = Number(rateToUse);
+    utterance.rate = getScaledRate(rateToUse);
     utterance.pitch = 1.0;
 
     utterance.onend = () => setIsSpeaking(false);
@@ -119,14 +124,11 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     const utterance = new SpeechSynthesisUtterance(monologue);
     
     const voices = window.speechSynthesis.getVoices();
-    const preferredVoice = voices.find(
-      (v) =>
-        v.lang.startsWith('en-') &&
-        (v.name.includes('Google') || v.name.includes('Natural') || v.name.includes('Microsoft'))
-    );
-    if (preferredVoice) utterance.voice = preferredVoice;
+    const selectedVoice = voices.find(v => v.lang.startsWith('en') && v.localService) ||
+                          voices.find(v => v.lang.startsWith('en'));
+    if (selectedVoice) utterance.voice = selectedVoice;
 
-    utterance.rate = Number(rateToUse);
+    utterance.rate = getScaledRate(rateToUse);
     utterance.pitch = 1.05;
 
     utterance.onend = () => setIsSpeakingDetailed(false);
