@@ -9,6 +9,9 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
   const [showComplexityDetails, setShowComplexityDetails] = useState(false);
   const [speechRate, setSpeechRate] = useState(1.0); // 1.0, 1.25, 1.5
 
+  const flowCharIndexRef = useRef(0);
+  const detailedCharIndexRef = useRef(0);
+
   const getScaledRate = (rate) => {
     const r = Number(rate);
     if (r === 1.25) return 1.45;
@@ -22,11 +25,11 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     const newRate = rates[nextIdx];
     setSpeechRate(newRate);
 
-    // If currently speaking, immediately restart narration at the new speed!
+    // If currently speaking, immediately resume narration from current position at the new speed!
     if (isSpeaking) {
-      startSpeaking(newRate);
+      startSpeaking(newRate, true);
     } else if (isSpeakingDetailed) {
-      startSpeakingDetailed(newRate);
+      startSpeakingDetailed(newRate, true);
     }
   };
 
@@ -38,14 +41,21 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
   }, []);
 
   // 1. QUICK SUMMARY NARRATOR
-  const startSpeaking = (rateToUse = speechRate) => {
+  const startSpeaking = (rateToUse = speechRate, resume = false) => {
     window.speechSynthesis.cancel();
     if (!flow) return;
 
     const cleanText = flow.replace(/[{}[\]"']/g, '').trim();
-    const announcement = `Here is the execution flow summary: ${cleanText}`;
+    const fullText = `Here is the execution flow summary: ${cleanText}`;
 
-    const utterance = new SpeechSynthesisUtterance(announcement);
+    let textToSpeak = fullText;
+    if (resume && flowCharIndexRef.current > 0 && flowCharIndexRef.current < fullText.length) {
+      textToSpeak = fullText.substring(flowCharIndexRef.current);
+    } else {
+      flowCharIndexRef.current = 0;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(textToSpeak);
     
     const voices = window.speechSynthesis.getVoices();
     // Prefer local system voices so utterance.rate scaling is respected by Chrome/Safari/Edge
@@ -56,8 +66,21 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     utterance.rate = getScaledRate(rateToUse);
     utterance.pitch = 1.0;
 
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
+    const startOffset = resume ? flowCharIndexRef.current : 0;
+    utterance.onboundary = (event) => {
+      if (event.name === 'word' || event.name === 'sentence') {
+        flowCharIndexRef.current = startOffset + event.charIndex;
+      }
+    };
+
+    utterance.onend = () => {
+      setIsSpeaking(false);
+      flowCharIndexRef.current = 0;
+    };
+    utterance.onerror = () => {
+      setIsSpeaking(false);
+      flowCharIndexRef.current = 0;
+    };
 
     // Delay 80ms to allow browser audio thread to clear canceled buffer
     setTimeout(() => {
@@ -75,14 +98,15 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     if (isSpeaking) {
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
+      flowCharIndexRef.current = 0;
       return;
     }
 
-    startSpeaking(speechRate);
+    startSpeaking(speechRate, false);
   };
 
   // 2. DETAILED LINE-BY-LINE TUTOR MONOLOGUE
-  const startSpeakingDetailed = (rateToUse = speechRate) => {
+  const startSpeakingDetailed = (rateToUse = speechRate, resume = false) => {
     window.speechSynthesis.cancel();
     if (!steps || steps.length === 0) return;
 
@@ -124,7 +148,14 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
 
     monologue += `Walkthrough complete. Happy debugging!`;
 
-    const utterance = new SpeechSynthesisUtterance(monologue);
+    let textToSpeak = monologue;
+    if (resume && detailedCharIndexRef.current > 0 && detailedCharIndexRef.current < monologue.length) {
+      textToSpeak = monologue.substring(detailedCharIndexRef.current);
+    } else {
+      detailedCharIndexRef.current = 0;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(textToSpeak);
     
     const voices = window.speechSynthesis.getVoices();
     const selectedVoice = voices.find(v => v.lang.startsWith('en') && v.localService) ||
@@ -134,8 +165,21 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     utterance.rate = getScaledRate(rateToUse);
     utterance.pitch = 1.05;
 
-    utterance.onend = () => setIsSpeakingDetailed(false);
-    utterance.onerror = () => setIsSpeakingDetailed(false);
+    const startOffset = resume ? detailedCharIndexRef.current : 0;
+    utterance.onboundary = (event) => {
+      if (event.name === 'word' || event.name === 'sentence') {
+        detailedCharIndexRef.current = startOffset + event.charIndex;
+      }
+    };
+
+    utterance.onend = () => {
+      setIsSpeakingDetailed(false);
+      detailedCharIndexRef.current = 0;
+    };
+    utterance.onerror = () => {
+      setIsSpeakingDetailed(false);
+      detailedCharIndexRef.current = 0;
+    };
 
     // Delay 80ms to allow browser audio thread to clear canceled buffer
     setTimeout(() => {
@@ -148,15 +192,17 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     if (isSpeaking) {
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
+      flowCharIndexRef.current = 0;
     }
 
     if (isSpeakingDetailed) {
       window.speechSynthesis.cancel();
       setIsSpeakingDetailed(false);
+      detailedCharIndexRef.current = 0;
       return;
     }
 
-    startSpeakingDetailed(speechRate);
+    startSpeakingDetailed(speechRate, false);
   };
 
   return (
