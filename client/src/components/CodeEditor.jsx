@@ -393,23 +393,23 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
       {/* Editor Body */}
       <div className="flex min-h-[400px] max-h-[550px] overflow-auto font-code text-sm leading-relaxed p-4">
         {/* Line Numbers column */}
-        <div className="flex flex-col text-right select-none text-mutedMain/50 font-mono pr-4 border-r border-border/40 min-w-[2.5rem]">
+        <div className="flex flex-col select-none text-mutedMain/50 font-mono pr-4 border-r border-border/40 min-w-[2.5rem] shrink-0">
           {lineNumbers.map((num) => (
-            <div key={num} className="h-6">{num}</div>
+            <div key={num} className="h-6 leading-6 flex items-center justify-end text-right">{num}</div>
           ))}
         </div>
 
         {/* Text Input Block */}
-        <div className="flex-1 relative pl-4 select-text">
+        <div className="flex-1 relative pl-4 select-text overflow-x-auto">
           {activeLine ? (
-            <div className="flex flex-col w-full h-full min-h-[368px] bg-transparent text-textMain outline-none resize-none font-code border-0 p-0 leading-6">
+            <div className="flex flex-col w-full h-full min-h-[368px] bg-transparent text-textMain outline-none resize-none font-code border-0 p-0 leading-6 whitespace-pre overflow-x-auto">
               {code.split('\n').map((lineText, idx) => {
                 // Check if this line is active
                 const isActive = activeLine && lineText.trim() === activeLine.trim();
                 return (
                   <div
                     key={idx}
-                    className={`h-6 flex items-center transition-all duration-300 w-full rounded ${
+                    className={`h-6 leading-6 flex items-center transition-all duration-300 w-full rounded whitespace-pre overflow-x-auto shrink-0 ${
                       isActive
                         ? 'bg-accentCyan/15 border-l-2 border-accentCyan text-accentCyan font-bold px-2.5 shadow-[0_0_15px_rgba(0,245,196,0.15)] animate-pulse'
                         : 'px-2.5 text-textMain/80 hover:bg-surface2/10'
@@ -425,10 +425,11 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
               ref={textareaRef}
               value={code}
               onChange={(e) => setCode(e.target.value)}
+              wrap="off"
               placeholder="Paste your code here... supports C, C++, Java, Python, and JavaScript. Or drag and drop a source file directly."
-              className={`w-full h-full min-h-[368px] bg-transparent text-textMain outline-none resize-none font-code border-0 p-0 focus:ring-0 placeholder:text-mutedMain/45 placeholder:italic leading-6 ${currentAnalysis ? 'cursor-default select-text opacity-95 text-accentCyan/90' : ''}`}
+              className={`w-full h-full min-h-[368px] bg-transparent text-textMain outline-none resize-none font-code border-0 p-0 focus:ring-0 placeholder:text-mutedMain/45 placeholder:italic leading-6 whitespace-pre overflow-x-auto ${currentAnalysis ? 'cursor-default select-text opacity-95 text-accentCyan/90' : ''}`}
               readOnly={!!currentAnalysis}
-              style={{ tabSize: 4 }}
+              style={{ tabSize: 4, whiteSpace: 'pre', wordWrap: 'normal' }}
             />
           )}
         </div>
