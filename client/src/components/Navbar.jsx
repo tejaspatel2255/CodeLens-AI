@@ -67,7 +67,7 @@ export default function Navbar() {
   ];
 
   return (
-    <nav className="sticky top-0 z-40 w-full glass-card border-t-0 border-x-0 border-b border-border/80 backdrop-blur-md">
+    <nav className="sticky top-0 z-50 w-full bg-background/85 backdrop-blur-xl border-b border-border/80 shadow-lg transition-all">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-4">
 
