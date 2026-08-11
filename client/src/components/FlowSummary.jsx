@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Network, Zap, Sparkles, Volume2, VolumeX, GraduationCap, Cpu, HardDrive } from 'lucide-react';
+import { Network, Zap, Sparkles, Volume2, VolumeX, GraduationCap, Cpu, HardDrive, TrendingUp, Info, ChevronDown } from 'lucide-react';
 import ConceptTags from './ConceptTags';
 
 export default function FlowSummary({ flow, concepts = [], optimizations = [], steps = [], complexity }) {
 
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isSpeakingDetailed, setIsSpeakingDetailed] = useState(false);
+  const [showComplexityDetails, setShowComplexityDetails] = useState(false);
 
   // Stop any active speech synthesis when component unmounts
   useEffect(() => {
@@ -76,6 +77,10 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
       monologue += `At a high level, the execution flow is as follows: ${flow.replace(/[{}[\]"']/g, '')}. `;
     }
 
+    if (complexity && (complexity.time || complexity.space)) {
+      monologue += `The algorithmic time complexity is ${complexity.time || 'not specified'}, and space complexity is ${complexity.space || 'not specified'}. `;
+    }
+
     if (concepts && concepts.length > 0) {
       const names = concepts.map(c => typeof c === 'string' ? c : c.name).filter(Boolean);
       if (names.length > 0) {
@@ -134,14 +139,13 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
           </div>
           <div>
             <h3 className="font-heading text-base sm:text-lg font-bold text-accentPurple uppercase tracking-normal sm:tracking-wide">
-              Execution Flow Summary
+              Execution Flow & Complexity
             </h3>
             <p className="text-xs text-mutedMain font-medium">
-              Overview of control flow and algorithmic behaviors.
+              Asymptotic bounds, control flow, and algorithmic metrics.
             </p>
           </div>
         </div>
-
 
         {/* Audio Explainer Buttons bar */}
         <div className="flex items-center gap-2 flex-wrap">
@@ -179,27 +183,86 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
         </div>
       </div>
 
-      <div className="space-y-6">
-        {/* Time & Space Complexity Badges */}
-        {complexity && (complexity.time || complexity.space) && (
-          <div className="flex items-center gap-3 flex-wrap pt-1">
-            {complexity.time && (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-accentCyan/10 border border-accentCyan/30 text-accentCyan text-xs font-mono font-black" title={complexity.timeExplanation || "Time Complexity"}>
-                <Cpu className="h-3.5 w-3.5" />
-                <span>Time: {complexity.time}</span>
+      <div className="space-y-5">
+        
+        {/* PROMINENT TIME & SPACE COMPLEXITY BADGES */}
+        {complexity && (complexity.time || complexity.space) ? (
+          <div className="p-4 rounded-xl bg-surface2/40 border border-border/60 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <span className="text-[10px] uppercase font-mono font-extrabold text-mutedMain tracking-wider flex items-center gap-1.5">
+                <Zap className="h-3.5 w-3.5 text-accentYellow" /> Asymptotic Bounds & Complexity
+              </span>
+
+              <button
+                onClick={() => setShowComplexityDetails(!showComplexityDetails)}
+                className="text-[10px] font-mono font-bold text-accentCyan hover:underline flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <Info className="h-3 w-3" />
+                <span>{showComplexityDetails ? "Hide Explanations" : "Why this complexity?"}</span>
+                <ChevronDown className={`h-3 w-3 transition-transform ${showComplexityDetails ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {/* Time Complexity Badge */}
+              <div className="p-3 rounded-xl bg-accentCyan/10 border border-accentCyan/30 flex items-center gap-3 shadow-[0_0_15px_rgba(0,245,196,0.05)]">
+                <div className="h-8 w-8 rounded-lg bg-accentCyan/20 border border-accentCyan/40 flex items-center justify-center text-accentCyan shrink-0">
+                  <Cpu className="h-4.5 w-4.5" />
+                </div>
+                <div className="flex flex-col text-left">
+                  <span className="text-[9px] font-mono text-mutedMain uppercase tracking-wider">Time Complexity</span>
+                  <span className="text-sm font-mono font-black text-accentCyan tracking-tight">
+                    {complexity.time || 'O(N)'}
+                  </span>
+                </div>
               </div>
-            )}
-            {complexity.space && (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-accentPurple/10 border border-accentPurple/30 text-accentPurple text-xs font-mono font-black" title={complexity.spaceExplanation || "Space Complexity"}>
-                <HardDrive className="h-3.5 w-3.5" />
-                <span>Space: {complexity.space}</span>
+
+              {/* Space Complexity Badge */}
+              <div className="p-3 rounded-xl bg-accentPurple/10 border border-accentPurple/30 flex items-center gap-3 shadow-[0_0_15px_rgba(124,109,250,0.05)]">
+                <div className="h-8 w-8 rounded-lg bg-accentPurple/20 border border-accentPurple/40 flex items-center justify-center text-accentPurple shrink-0">
+                  <HardDrive className="h-4.5 w-4.5" />
+                </div>
+                <div className="flex flex-col text-left">
+                  <span className="text-[9px] font-mono text-mutedMain uppercase tracking-wider">Space Complexity</span>
+                  <span className="text-sm font-mono font-black text-accentPurple tracking-tight">
+                    {complexity.space || 'O(1)'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Optimal Benchmark Badge */}
+              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-3 shadow-[0_0_15px_rgba(16,185,129,0.05)]">
+                <div className="h-8 w-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                  <TrendingUp className="h-4.5 w-4.5" />
+                </div>
+                <div className="flex flex-col text-left overflow-hidden">
+                  <span className="text-[9px] font-mono text-mutedMain uppercase tracking-wider">Efficiency Status</span>
+                  <span className="text-xs font-mono font-bold text-emerald-400 truncate" title={complexity.optimalComparison || "Optimal Execution"}>
+                    {complexity.optimalComparison || "Optimal Execution"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Expandable Explanation Breakdown */}
+            {showComplexityDetails && (
+              <div className="pt-2 border-t border-border/40 space-y-2 text-xs text-textMain/80 text-left font-body animate-fade-in">
+                {complexity.timeExplanation && (
+                  <p>
+                    <strong className="text-accentCyan font-mono">Time Bound:</strong> {complexity.timeExplanation}
+                  </p>
+                )}
+                {complexity.spaceExplanation && (
+                  <p>
+                    <strong className="text-accentPurple font-mono">Space Bound:</strong> {complexity.spaceExplanation}
+                  </p>
+                )}
               </div>
             )}
           </div>
-        )}
+        ) : null}
 
         {/* 1. Execution Flow Blockquote */}
-
         {flow && (
           <div className="relative pl-5 border-l-2 border-accentPurple bg-accentPurple/5 rounded-r-xl p-4 shadow-sm border border-border/20">
             <span className="absolute -left-1.5 -top-1 bg-background text-accentPurple text-[10px] font-black uppercase tracking-wider px-1">
