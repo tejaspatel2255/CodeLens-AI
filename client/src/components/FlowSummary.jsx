@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Network, Zap, Sparkles, Volume2, VolumeX, GraduationCap, Cpu, HardDrive, TrendingUp, Info, ChevronDown } from 'lucide-react';
 import ConceptTags from './ConceptTags';
 
