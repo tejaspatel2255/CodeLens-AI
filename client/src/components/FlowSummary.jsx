@@ -7,6 +7,13 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isSpeakingDetailed, setIsSpeakingDetailed] = useState(false);
   const [showComplexityDetails, setShowComplexityDetails] = useState(false);
+  const [speechRate, setSpeechRate] = useState(1.0); // 1.0, 1.25, 1.5
+
+  const cycleSpeechRate = () => {
+    const rates = [1.0, 1.25, 1.5];
+    const nextIdx = (rates.indexOf(speechRate) + 1) % rates.length;
+    setSpeechRate(rates[nextIdx]);
+  };
 
   // Stop any active speech synthesis when component unmounts
   useEffect(() => {
@@ -44,7 +51,7 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     );
     if (preferredVoice) utterance.voice = preferredVoice;
 
-    utterance.rate = 1.0;
+    utterance.rate = speechRate;
     utterance.pitch = 1.0;
 
     utterance.onend = () => setIsSpeaking(false);
@@ -118,7 +125,7 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
     );
     if (preferredVoice) utterance.voice = preferredVoice;
 
-    utterance.rate = 0.95; // Slightly slower, tutoring pace
+    utterance.rate = speechRate * 0.95; // Scaled tutoring speed
     utterance.pitch = 1.05;
 
     utterance.onend = () => setIsSpeakingDetailed(false);
@@ -149,6 +156,15 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
 
         {/* Audio Explainer Buttons bar */}
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Speed Selector Toggle */}
+          <button
+            onClick={cycleSpeechRate}
+            className="px-2.5 py-1.5 rounded-xl border border-border/80 bg-surface2/60 hover:bg-surface2 text-[10px] font-mono font-bold text-accentYellow tracking-wider transition-all cursor-pointer shadow-sm hover:scale-105 active:scale-95"
+            title="Click to cycle voice playback speed (1.0x, 1.25x, 1.5x)"
+          >
+            ⚡ {speechRate.toFixed(2).replace('.00', '')}x Speed
+          </button>
+
           {/* Button 1: Quick Flow Summary */}
           {flow && (
             <button
