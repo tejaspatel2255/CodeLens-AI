@@ -17,7 +17,7 @@ const cardVariants = {
   })
 };
 
-export default function StepCard({ stepData, language, index }) {
+export default function StepCard({ stepData, language, index, onHoverLine }) {
   const { step, line, title, explanation, backend, analogy } = stepData;
   const [copied, setCopied] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -97,7 +97,9 @@ export default function StepCard({ stepData, language, index }) {
       whileInView="visible"
       viewport={{ once: true, margin: "-80px" }}
       variants={cardVariants}
-      className="glass-card w-full rounded-2xl p-6 relative overflow-visible mb-8 group border border-border/60 hover:border-accentCyan/35 text-left lg:pl-12"
+      onMouseEnter={() => onHoverLine && onHoverLine(line)}
+      onMouseLeave={() => onHoverLine && onHoverLine(null)}
+      className="glass-card w-full rounded-2xl p-6 relative overflow-visible mb-8 group border border-border/60 hover:border-accentCyan/35 text-left lg:pl-12 transition-all duration-200 cursor-pointer hover:shadow-[0_0_25px_rgba(0,245,196,0.1)]"
     >
       {/* Background glow orb on hover */}
       <div className="absolute -top-12 -right-12 h-24 w-24 rounded-full bg-accentCyan/5 blur-xl group-hover:bg-accentCyan/10 transition-colors pointer-events-none" />

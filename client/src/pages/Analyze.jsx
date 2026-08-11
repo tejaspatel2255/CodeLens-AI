@@ -49,6 +49,7 @@ export default function Analyze() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [queryLoading, setQueryLoading] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [hoveredStepLine, setHoveredStepLine] = useState(null);
 
   // Premium Stepper Tabs & Playback states
   const [activeTab, setActiveTab] = useState('traces'); // 'traces' | 'sandbox'
@@ -626,7 +627,7 @@ export default function Analyze() {
 
           {/* Left Column: Code Editor workspace */}
           <div className="lg:col-span-5 lg:sticky lg:top-20 z-10">
-            <CodeEditor onAnalyze={handleAnalyze} loading={loading} />
+            <CodeEditor onAnalyze={handleAnalyze} loading={loading} activeLine={hoveredStepLine} />
           </div>
 
           {/* Right Column: Dynamic Analysis Reports panel */}
@@ -723,6 +724,7 @@ export default function Analyze() {
                           stepData={stepData}
                           language={currentAnalysis.language}
                           index={index}
+                          onHoverLine={setHoveredStepLine}
                         />
                       ))}
                     </div>
