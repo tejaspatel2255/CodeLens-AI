@@ -1,121 +1,148 @@
-# CodeLens AI 🔎
+# CodeLens AI — Production Code Intelligence & Execution Visualization Platform
 
-**CodeLens AI** is a full-stack AI-powered code intelligence platform for students and professionals. It provides step-by-step code analysis, an interactive memory sandbox, AI code generation, voice narration, PDF/Markdown report exports, and automatic AI provider failover — backed by **Groq API** (Llama-3.3-70b), **OpenRouter API**, and **Supabase PostgreSQL**.
+**CodeLens AI** is an enterprise-grade, full-stack web application designed for interactive code execution step-tracing, memory state visualization, static defect auditing, and automated polyglot transpilation. Powered by high-throughput LLM engines (**Groq Llama-3.3-70B** with **OpenRouter failover support**), CodeLens AI translates static source code into granular step-by-step memory mutations and voice-narrated execution paths.
 
-🌐 **Live Demo**: [https://code-lens-ai-gray.vercel.app](https://code-lens-ai-gray.vercel.app)
-
-[![Node.js](https://img.shields.io/badge/Node.js-18+-green?style=flat-square&logo=node.js)](https://nodejs.org/)
-[![React](https://img.shields.io/badge/React-18-blue?style=flat-square&logo=react)](https://react.dev/)
-[![Groq](https://img.shields.io/badge/Groq-LLM-orange?style=flat-square)](https://console.groq.com/)
-[![OpenRouter](https://img.shields.io/badge/OpenRouter-Failover-purple?style=flat-square)](https://openrouter.ai/)
-[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-teal?style=flat-square&logo=supabase)](https://supabase.com/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+🌐 **Live Deployment**: [https://code-lens-ai-gray.vercel.app](https://code-lens-ai-gray.vercel.app)
 
 ---
 
-## ✨ Features & Architecture
+## 📌 1. Executive Summary
 
-### 🧠 Step-by-Step Code Explainer & Memory State
-Paste any C, C++, Java, Python, or JavaScript code snippet to receive:
-- **Execution Step Traces**: Memory allocation, call stack, CPU behavior, and relatable analogies for every step.
-- **Live Variable Memory Visualizer**: Real-time stack frame grid showing variable name/value bindings per line of execution.
-- **Real-Time Line Sync**: Hovering over any step card highlights the corresponding line statement inside the code editor.
-
-### 🎙️ Voice AI Tutor with Speed Control
-- **Narrate Summary & Detailed Monologue**: Listen to clear voice walkthroughs of your execution flow.
-- **Dynamic Speed Selector**: Toggle speed between `⚡ 1.0x`, `1.25x`, and `1.5x`.
-- **Seamless Resume**: Word-boundary tracking (`onboundary`) lets you adjust speed mid-narration without restarting from line 1.
-
-### 📄 Professional Export Suite (PDF, Markdown, JSON, Mermaid)
-- **High-Fidelity PDF Reports**: Generates downloadable print-ready reports with complexity badges ($O(N)$ CPU / RAM bounds), defect audits, and source code.
-- **Markdown & JSON Dumps**: Export structured `.md` files or raw `.json` execution traces.
-- **Mermaid.js Diagrams**: Export interactive control-flow diagrams (`.mmd`).
-
-### 🛡️ Automatic OpenRouter Failover
-- **Zero Downtime**: If Groq API rate limits (HTTP 429) or runs out of tokens, the backend automatically routes requests to **OpenRouter** (`meta-llama/llama-3.3-70b-instruct`) with seamless failover logging.
-
-### 🐛 Defect Scanner & 1-Click Fix
-- Detects bugs, unexpected side-effects, and off-by-one errors.
-- **1-Click Apply Fix**: Click the fix button directly inside the defect card to swap in the correction and instantly re-run the trace.
-
-### 🧪 Automated Unit Test & Edge Case Generator
-- Generates input/output boundary assertions (Standard case vs. empty/null/max edge conditions) displayed under a dedicated **Test Cases** tab panel.
-
-### 📦 Multi-File Project Import & Zip Scanner
-- Upload local `.zip` archives or specify a public GitHub repository link (`owner/repo`).
-- Automatically unzips and extracts source code files (`.js`, `.ts`, `.py`, `.java`, `.cpp`, etc.), combining them into a unified workspace.
-
-### 🔀 Multi-Language Code Transpiler
-- Translates source code seamlessly across C++, Java, Python, and JavaScript directly from the Code Editor toolbar without losing logic context.
+CodeLens AI bridges the gap between static code reading and dynamic execution understanding. By simulating call stack transitions, heap/stack variable assignments, and asymptotic growth bounds ($O(N)$, $O(N \log N)$), it provides developers, educators, and students with deep insight into runtime code behavior across standard algorithms.
 
 ---
 
-## 🛠️ Tech Stack
+## 🌟 2. Core Functional Modules (Point-by-Point)
 
-| Layer | Technologies |
-|---|---|
-| **Frontend** | React 18, Vite, Tailwind CSS, Framer Motion, Lucide React |
-| **Backend** | Node.js, Express, Nodemailer, bcryptjs, JSON Web Tokens |
-| **Database** | Supabase (PostgreSQL) |
-| **AI Engines** | Groq API (`llama-3.3-70b-versatile`) + OpenRouter Fallback (`llama-3.3-70b-instruct`) |
+### 2.1 Dynamic Execution Tracing & Line Synchronization
+- **Line-by-Line Execution Engine**: Maps code statements to step-by-step state changes, memory allocation events, and CPU instructions.
+- **Hover-Sync Highlighting**: Instant bidirectional highlighting between analysis step cards and exact code lines in the Monaco-inspired code editor.
+- **Stack & Heap Memory Visualizer**: Tracks variable bindings, pointers, and array indices at each point in execution.
+
+### 2.2 Voice AI Tutor & Dynamic Narration
+- **Multi-Speed Audio Playback**: Adjust narration speed dynamically between `1.0x`, `1.25x`, and `1.5x`.
+- **Mid-Playback Position Preservation**: Employs word-boundary tracking (`onboundary`) to maintain the current sentence position when toggling playback speed without restarting from step 1.
+- **Local Engine Prioritization**: Selects local browser speech synthesis engines to guarantee strict playback rate scaling.
+
+### 2.3 Comprehensive Export Suite
+- **PDF Document Export**: Generates clean, print-formatted PDF reports containing asymptotic metrics, code listings, bug audits, and execution breakdowns.
+- **Markdown (`.md`) & JSON Trace Dumps**: Export structured execution reports for documentation or raw JSON for program analysis.
+- **Mermaid.js Sequence Diagrams**: Generates `.mmd` diagrams depicting control flow and function call hierarchies.
+
+### 2.4 Multi-Language Transpilation & Zip Import
+- **Polyglot Code Transpiler**: Converts source code seamlessly between C, C++, Java, Python, and JavaScript while preserving algorithmic logic.
+- **Project Zip & Repository Scanner**: Extracts `.zip` source archives or public GitHub repositories directly into the workspace.
+
+### 2.5 Defect Detection & Automated Unit Testing
+- **Static Bug Audit**: Identifies edge cases, memory leaks, off-by-one errors, and division-by-zero vulnerabilities.
+- **1-Click Bug Repair**: Applies suggested code corrections directly to the active editor with one click.
+- **Automated Assertion Suite**: Generates standard and edge-case unit test scenarios for input validation.
 
 ---
 
-## 🚀 Getting Started
+## 🛠️ 3. Technology Stack & Architecture
 
-### Prerequisites
-- [Node.js](https://nodejs.org/) v18 or higher
-- A free [Groq API key](https://console.groq.com/keys)
-- An optional [OpenRouter API key](https://openrouter.ai/keys) for fallback failover
-- A free [Supabase](https://supabase.com/) project
+| Layer | Component / Technology | Specification |
+| :--- | :--- | :--- |
+| **Frontend Framework** | React 18 + Vite | Modular UI, Client-Side Routing, Context API |
+| **Styling & Icons** | Tailwind CSS + Lucide React | Custom Tokio Night theme, Glassmorphic UI design |
+| **Backend Runtime** | Node.js + Express | RESTful API Architecture, AbortController Timeouts |
+| **Database & Auth** | Supabase (PostgreSQL) | JWT Session Management, Row Level Security |
+| **Primary AI Engine** | Groq API (`llama-3.3-70b-versatile`) | Ultra-low latency chat completion engine |
+| **Failover AI Engine**| OpenRouter API (`llama-3.3-70b-instruct`)| Automatic failover engine triggered on HTTP 429 / 5xx |
+| **Mail Gateway** | Brevo REST API | Transactional OTP Verification over HTTPS (Port 443) |
 
 ---
 
-### 1. Clone the repository
+## ⚡ 4. AI Provider Failover Architecture
+
+CodeLens AI implements a dual-provider failover system to ensure 99.9% uptime and zero service disruption during peak traffic or rate-limiting events:
+
+1. **Primary Request**: Requests are dispatched to **Groq API** for low-latency JSON response generation.
+2. **Automatic Detection**: If Groq returns rate-limit errors (`HTTP 429`), token exhaustion warnings, or server errors (`HTTP 5xx`), the server catches the exception without aborting the request.
+3. **Fallback Execution**: The request is instantly routed to **OpenRouter API**, returning the completed analysis payload to the user seamlessly.
+
+```text
+[Client Request] ──► [Express API Gateway]
+                           │
+                           ├──► (1) Groq API (Primary: llama-3.3-70b)
+                           │         │
+                           │         ▼ (HTTP 429 / Error)
+                           │
+                           └──► (2) OpenRouter API (Fallback: llama-3.3-70b-instruct)
+                                     │
+                                     ▼
+                           [Valid Analysis JSON returned to User]
+```
+
+---
+
+## 🚀 5. Installation & Environment Configuration
+
+### 5.1 Prerequisites
+- **Node.js**: v18.0.0 or higher
+- **Package Manager**: `npm` v9.0.0 or higher
+- **Groq API Key**: Obtained from [Groq Console](https://console.groq.com/)
+- **OpenRouter API Key** *(Optional for Fallover)*: Obtained from [OpenRouter AI](https://openrouter.ai/)
+
+### 5.2 Repository Setup
 
 ```bash
+# 1. Clone the repository
 git clone https://github.com/tejaspatel2255/CodeLens-AI.git
 cd CodeLens-AI
+
+# 2. Install all client and server dependencies
+npm run install-all
 ```
 
-### 2. Configure Environment Variables
+### 5.3 Environment Variables Setup
 
-Create `.env` in the `server` directory based on `.env.example`:
+Create a `.env` file in the `server` directory using the provided template:
 
 ```env
-GROQ_API_KEY=gsk_your_groq_key_here
+# Mandatory API Keys
+GROQ_API_KEY=gsk_your_groq_api_key
 SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-JWT_SECRET=your_jwt_secret
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+JWT_SECRET=your_secure_jwt_secret_key
 
-# Automatic Failover (Optional Backup)
-OPENROUTER_API_KEY=sk-or-v1-your-openrouter-key-here
+# Optional OpenRouter Automatic Failover
+OPENROUTER_API_KEY=sk-or-v1-your-openrouter-api-key
 OPENROUTER_MODEL=meta-llama/llama-3.3-70b-instruct
+
+# Server Settings
+PORT=5000
+ALLOWED_ORIGINS=http://localhost:5173,https://code-lens-ai-gray.vercel.app
+
+# Performance Tuning
+GROQ_MAX_TOKENS=2048
+GROQ_GENERATE_REVIEW=false
 ```
 
-### 3. Install & Start
+### 5.4 Execution Commands
 
 ```bash
-# Install dependencies
-npm run install-all
-
-# Run development servers concurrently
+# Start development servers (Client: http://localhost:5173, Server: http://localhost:5000)
 npm run dev
+
+# Build client production bundle
+npm run --prefix client build
 ```
 
-- **Frontend** → [http://localhost:5173](http://localhost:5173)
-- **Backend** → [http://localhost:5000](http://localhost:5000)
+---
+
+## 🔒 6. Security & Production Hardening
+
+- **Payload Validation**: Hard memory ceiling enforcing a 60,000 character limit per input to prevent payload denial-of-service.
+- **Environment Isolation**: `.env` files, production build artifacts, and local configuration files are strictly excluded via `.gitignore`.
+- **JWT Authentication**: User session state, historical analysis logs, and shared traces are isolated per authenticated user session.
+- **Sanitized Exception Handling**: Server-side errors sanitize internal call stacks to prevent infrastructure disclosure.
 
 ---
 
-## 🔒 Security & Privacy
+## 📄 7. License & Rights
 
-- **Sanitized Secrets**: `.env` files and private keys are excluded via `.gitignore`.
-- **JWT Authorization**: User data and execution logs are isolated per session.
-- **Masked Errors**: Sanitized API error mappings prevent user enumeration or internal stack leaks.
+Distributed under the **MIT License**. See `LICENSE` for full details.
 
----
-
-## 📄 License
-
-MIT License — feel free to fork, extend, and build on top of CodeLens AI.
+Copyright (c) 2026 CodeLens AI Development Team.
