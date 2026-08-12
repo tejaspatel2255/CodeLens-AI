@@ -145,4 +145,4 @@ npm run --prefix client build
 
 Distributed under the **MIT License**. See `LICENSE` for full details.
 
-Copyright (c) 2026 CodeLens AI Development Team.
+Designed & Developed by **Tejas Patel**.
