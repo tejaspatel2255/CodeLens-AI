@@ -96,9 +96,53 @@ export function parseGroqJsonContent(assistantMessage) {
   return JSON.parse(cleanText);
 }
 
+const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const DEFAULT_OPENROUTER_MODEL = 'meta-llama/llama-3.3-70b-instruct';
+
+async function openRouterJsonCompletion({ messages, temperature, max_tokens, signal }) {
+  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (!openRouterKey) return null;
+
+  console.warn('⚡ Groq limit reached/failed. Triggering OpenRouter Fallback...');
+
+  const fallbackModel = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
+
+  const response = await fetch(OPENROUTER_CHAT_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${openRouterKey}`,
+      'HTTP-Referer': 'https://code-lens-ai-gray.vercel.app',
+      'X-Title': 'CodeLens AI'
+    },
+    body: JSON.stringify({
+      model: fallbackModel,
+      response_format: { type: 'json_object' },
+      messages,
+      temperature,
+      max_tokens
+    }),
+    signal
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    console.error('OpenRouter Fallback Error:', response.status, errText);
+    throw new Error(`OpenRouter Fallback Failed (${response.status})`);
+  }
+
+  const data = await response.json();
+  const assistantMessage = data.choices?.[0]?.message?.content;
+  if (!assistantMessage) {
+    throw new Error('OpenRouter returned an empty response.');
+  }
+
+  return parseGroqJsonContent(assistantMessage);
+}
+
 /**
  * Call Groq chat completions and return parsed JSON from the assistant message.
- * Automatically retries on HTTP 429 with backoff.
+ * Automatically retries on HTTP 429 with backoff and falls back to OpenRouter if configured.
  */
 export async function groqJsonCompletion({
   messages,
@@ -108,38 +152,53 @@ export async function groqJsonCompletion({
   model = DEFAULT_GENERATE_MODEL,
 }) {
   const groqApiKey = process.env.GROQ_API_KEY?.trim();
-  if (!groqApiKey) {
+  const openRouterApiKey = process.env.OPENROUTER_API_KEY?.trim();
+
+  if (!groqApiKey && !openRouterApiKey) {
     const err = new Error(
-      'GROQ_API_KEY is not configured. Add it to the root .env file (see .env.example).'
+      'Neither GROQ_API_KEY nor OPENROUTER_API_KEY is configured in .env'
     );
     err.statusCode = 500;
     throw err;
   }
 
-  const response = await groqFetchWithRetry({
-    body: {
-      model,
-      response_format: { type: 'json_object' },
-      messages,
-      temperature,
-      max_tokens,
-    },
-    signal,
-  });
-
-  const data = await response.json();
-  const assistantMessage = data.choices?.[0]?.message?.content;
-
-  if (!assistantMessage) {
-    throw new Error('Groq returned an empty response');
+  // If Groq key is missing, immediately use OpenRouter
+  if (!groqApiKey && openRouterApiKey) {
+    return await openRouterJsonCompletion({ messages, temperature, max_tokens, signal });
   }
 
   try {
+    const response = await groqFetchWithRetry({
+      body: {
+        model,
+        response_format: { type: 'json_object' },
+        messages,
+        temperature,
+        max_tokens,
+      },
+      signal,
+    });
+
+    const data = await response.json();
+    const assistantMessage = data.choices?.[0]?.message?.content;
+
+    if (!assistantMessage) {
+      throw new Error('Groq returned an empty response');
+    }
+
     return parseGroqJsonContent(assistantMessage);
-  } catch (parseError) {
-    console.error('Failed to parse Groq JSON:', assistantMessage);
-    console.error(parseError);
-    throw new Error('AI response was not valid JSON. Please try again.');
+  } catch (primaryError) {
+    // If OpenRouter key is provided and this is not a manual user cancellation, attempt fallback!
+    if (openRouterApiKey && primaryError.name !== 'AbortError') {
+      try {
+        const fallbackResult = await openRouterJsonCompletion({ messages, temperature, max_tokens, signal });
+        if (fallbackResult) return fallbackResult;
+      } catch (fallbackError) {
+        console.error('OpenRouter Fallback also failed:', fallbackError);
+      }
+    }
+
+    throw primaryError;
   }
 }
 

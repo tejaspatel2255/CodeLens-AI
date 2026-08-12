@@ -1,10 +1,10 @@
 import { supabase } from '../lib/supabase.js';
 import { formatGroqApiError } from '../lib/groqErrors.js';
+import { groqJsonCompletion } from '../lib/groqJson.js';
 import systemPrompt from '../prompts/systemPrompt.js';
 
 export const analyzeCode = async (req, res) => {
   const { code, sessionId, language, makePublic } = req.body;
-
 
   if (!code || typeof code !== 'string' || !code.trim()) {
     return res.status(400).json({ error: 'Code content cannot be empty' });
@@ -24,18 +24,8 @@ export const analyzeCode = async (req, res) => {
     return res.status(400).json({ error: 'Code payload is too large. Maximum allowed size is 60,000 characters per analysis.' });
   }
 
-
   if (!sessionId) {
     return res.status(400).json({ error: 'Session ID is required' });
-  }
-
-
-
-  const groqApiKey = process.env.GROQ_API_KEY?.trim();
-  if (!groqApiKey) {
-    return res.status(500).json({
-      error: 'GROQ_API_KEY is not configured. Add it to the root .env file (see .env.example).',
-    });
   }
 
   // Create AbortController for a 30-second timeout
@@ -45,60 +35,18 @@ export const analyzeCode = async (req, res) => {
   }, 30000);
 
   try {
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${groqApiKey}`
-      },
-      body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: `Language Context: ${language || 'Auto-detect'}\n\nCode to analyze:\n${code}` }
-        ],
-        temperature: 0.3,
-        max_tokens: 4000
-      }),
+    const parsedResult = await groqJsonCompletion({
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: `Language Context: ${language || 'Auto-detect'}\n\nCode to analyze:\n${code}` }
+      ],
+      temperature: 0.3,
+      max_tokens: 4000,
+      model: 'llama-3.3-70b-versatile',
       signal: controller.signal
     });
 
     clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      const friendlyMessage = formatGroqApiError(response.status, errorText);
-      const statusCode = response.status === 401 ? 401 : 502;
-      return res.status(statusCode).json({ error: friendlyMessage });
-    }
-
-    const data = await response.json();
-    const assistantMessage = data.choices?.[0]?.message?.content;
-
-    if (!assistantMessage) {
-      throw new Error('Groq returned an empty response');
-    }
-
-    // Clean text by isolating JSON boundaries (from the first '{' to the last '}')
-    let cleanText = assistantMessage.trim();
-    const firstBrace = cleanText.indexOf('{');
-    const lastBrace = cleanText.lastIndexOf('}');
-    
-    if (firstBrace !== -1 && lastBrace !== -1) {
-      cleanText = cleanText.substring(firstBrace, lastBrace + 1);
-    } else {
-      cleanText = cleanText.replace(/```json|```/g, "").trim();
-    }
-    
-    let parsedResult;
-    try {
-      parsedResult = JSON.parse(cleanText);
-    } catch (parseError) {
-      console.error('Failed to parse clean text:', cleanText);
-      console.error(parseError);
-      throw new Error('AI response was not valid JSON. Please try running the analysis again.');
-    }
 
     // Save to Supabase
     const { data: dbData, error: dbError } = await supabase
