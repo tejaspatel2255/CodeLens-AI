@@ -34,9 +34,15 @@ export default function ChatAssistant({ codeContext }) {
     setLoading(true);
 
     try {
+      const token = localStorage.getItem('codelens_auth_token');
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const res = await fetch(`${getApiUrl()}/api/analyze/ask`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           question: userMessage,
           codeContext: codeContext || '',

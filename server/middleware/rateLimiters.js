@@ -1,11 +1,28 @@
 import rateLimit from 'express-rate-limit';
 
-// 1. AI Rate Limiter: max 10 requests per 10 minutes per IP
+// 1. AI Rate Limiter: max 10 requests per 10 minutes per IP (backstop)
 export const aiLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, // 10 minutes
   max: 10,
   message: {
     error: 'Too many AI requests from this IP address. Please wait 10 minutes before generating or analyzing more code.'
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// 1b. Authenticated Per-User AI Rate Limiter: configurable via AI_USER_RATE_LIMIT_MAX (default 40/hour)
+const parsedUserAiMax = parseInt(process.env.AI_USER_RATE_LIMIT_MAX, 10);
+const userAiMax = Number.isFinite(parsedUserAiMax) && parsedUserAiMax > 0 ? parsedUserAiMax : 40;
+
+export const userAiLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: userAiMax,
+  skip: (req) => !req.user?.id,
+  keyGenerator: (req) => req.user?.id || req.ip,
+  validate: { default: false },
+  message: {
+    error: 'You have reached your hourly AI request limit. Please wait before making more requests.'
   },
   standardHeaders: true,
   legacyHeaders: false,

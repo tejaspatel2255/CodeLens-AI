@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { supabase } from '../lib/supabase.js';
 import { JWT_SECRET } from '../lib/env.js';
+import { verifyBearerToken } from '../middleware/auth.js';
 
 // Helper: Standard DB table error handler
 const handleDbError = (err, res) => {
@@ -255,20 +256,11 @@ export const login = async (req, res) => {
 
 // 4. VERIFY ACTIVE JWT STATE (client page sync)
 export const me = async (req, res) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: "Missing authorization token header." });
-  }
-
-  const token = authHeader.split(' ')[1];
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    if (decoded.purpose) {
-      return res.status(401).json({ error: "Invalid session token." });
-    }
-    return res.status(200).json({ user: { id: decoded.id, email: decoded.email } });
+    const user = verifyBearerToken(req.headers.authorization);
+    return res.status(200).json({ user });
   } catch (err) {
-    return res.status(401).json({ error: "Invalid or expired session token." });
+    return res.status(401).json({ error: err.message || "Invalid or expired session token." });
   }
 };
 

@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase.js';
 import { formatGroqApiError } from '../lib/groqErrors.js';
 import { groqJsonCompletion } from '../lib/groqJson.js';
+import { isValidUuidV4 } from '../middleware/auth.js';
 import systemPrompt from '../prompts/systemPrompt.js';
 
 export const analyzeCode = async (req, res) => {
@@ -24,8 +25,31 @@ export const analyzeCode = async (req, res) => {
     return res.status(400).json({ error: 'Code payload is too large. Maximum allowed size is 60,000 characters per analysis.' });
   }
 
-  if (!sessionId) {
-    return res.status(400).json({ error: 'Session ID is required' });
+  let effectiveSessionId;
+  if (req.user?.id) {
+    // Authenticated users always store analyses under their verified user ID
+    effectiveSessionId = req.user.id;
+  } else {
+    if (!isValidUuidV4(sessionId)) {
+      return res.status(400).json({ error: 'Valid session ID (UUID v4) is required.' });
+    }
+
+    const { data: userRecord, error: userLookupErr } = await supabase
+      .from('codelens_users')
+      .select('id')
+      .eq('id', sessionId)
+      .maybeSingle();
+
+    if (userLookupErr) {
+      console.error('Analyze User Lookup Error:', userLookupErr);
+      return res.status(500).json({ error: 'Unable to validate session identity.' });
+    }
+
+    if (userRecord) {
+      return res.status(403).json({ error: 'Access Denied: Authentication required to use a registered account session.' });
+    }
+
+    effectiveSessionId = sessionId;
   }
 
   // Create AbortController for a 30-second timeout
@@ -53,7 +77,7 @@ export const analyzeCode = async (req, res) => {
       .from('code_analyses')
       .insert([
         {
-          user_session: sessionId,
+          user_session: effectiveSessionId,
           language: parsedResult.language || 'Plain Text',
           original_code: code,
           summary: parsedResult.summary || '',

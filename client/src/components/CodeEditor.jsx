@@ -88,9 +88,15 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
     setConverting(true);
     showToast(`Converting code to ${targetLang}...`);
     try {
+      const token = localStorage.getItem('codelens_auth_token');
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const res = await fetch(`${getApiUrl()}/api/generate/convert`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           code,
           sourceLanguage: activeLang,

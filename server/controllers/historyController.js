@@ -1,6 +1,5 @@
-import jwt from 'jsonwebtoken';
 import { supabase } from '../lib/supabase.js';
-import { JWT_SECRET } from '../lib/env.js';
+import { verifyBearerToken, isValidUuidV4 } from '../middleware/auth.js';
 
 const MOCK_TEMPLATES = [
   {
@@ -240,8 +239,8 @@ const MOCK_TEMPLATES = [
 export const getHistory = async (req, res) => {
   const { sessionId } = req.params;
 
-  if (!sessionId) {
-    return res.status(400).json({ error: 'Session ID is required' });
+  if (!isValidUuidV4(sessionId)) {
+    return res.status(400).json({ error: 'Valid session ID (UUID v4) is required.' });
   }
 
   try {
@@ -254,20 +253,14 @@ export const getHistory = async (req, res) => {
 
     // If it belongs to a registered user, enforce strict JWT validation
     if (userRecord) {
-      const authHeader = req.headers.authorization;
-      if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return res.status(401).json({ error: 'Access Denied: Authentication session token required.' });
-      }
-
-      const token = authHeader.split(' ')[1];
-      
+      let decoded;
       try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        if (decoded.id !== sessionId) {
-          return res.status(403).json({ error: 'Access Denied: You are not authorized to view this trace history.' });
-        }
+        decoded = verifyBearerToken(req.headers.authorization);
       } catch (err) {
-        return res.status(401).json({ error: 'Access Denied: Session token is invalid or expired.' });
+        return res.status(401).json({ error: err.message || 'Access Denied: Authentication session token required.' });
+      }
+      if (decoded.id !== sessionId) {
+        return res.status(403).json({ error: 'Access Denied: You are not authorized to view this trace history.' });
       }
     }
 
@@ -312,6 +305,10 @@ export const getAnalysisById = async (req, res) => {
       return res.status(200).json(mockMatch);
     }
 
+    if (!isValidUuidV4(id)) {
+      return res.status(400).json({ error: 'Valid analysis ID (UUID v4) is required.' });
+    }
+
     const { data, error } = await supabase
       .from('code_analyses')
       .select('*')
@@ -332,17 +329,13 @@ export const getAnalysisById = async (req, res) => {
     }
 
     // 2. Otherwise, check JWT authorization to verify if requester owns the analysis
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        if (decoded.id === data.user_session) {
-          return res.status(200).json(data);
-        }
-      } catch (err) {
-        // Token invalid or expired
+    try {
+      const decoded = verifyBearerToken(req.headers.authorization);
+      if (decoded.id === data.user_session) {
+        return res.status(200).json(data);
       }
+    } catch {
+      // Token missing, invalid, or expired
     }
 
     // 3. Reject access if not public and user is not owner
@@ -362,10 +355,18 @@ export const deleteAnalysis = async (req, res) => {
     return res.status(400).json({ error: 'Analysis ID is required' });
   }
 
+  if (reqSessionId !== undefined && !isValidUuidV4(reqSessionId)) {
+    return res.status(400).json({ error: 'Valid session ID (UUID v4) is required.' });
+  }
+
   try {
     // Intercept mock templates to let the frontend delete them cleanly!
     if (id.startsWith('mock-')) {
       return res.status(200).json({ success: true, message: 'Mock template deleted locally.' });
+    }
+
+    if (!isValidUuidV4(id)) {
+      return res.status(400).json({ error: 'Valid analysis ID (UUID v4) is required.' });
     }
 
     // 1. Fetch analysis details to verify ownership
@@ -392,20 +393,14 @@ export const deleteAnalysis = async (req, res) => {
 
     // If it belongs to a registered user, enforce strict JWT validation to verify ownership
     if (userRecord) {
-      const authHeader = req.headers.authorization;
-      if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return res.status(401).json({ error: 'Access Denied: Authentication session token required to delete logs.' });
-      }
-
-      const token = authHeader.split(' ')[1];
-      
+      let decoded;
       try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        if (decoded.id !== sessionId) {
-          return res.status(403).json({ error: 'Access Denied: You are not authorized to delete this trace history.' });
-        }
+        decoded = verifyBearerToken(req.headers.authorization);
       } catch (err) {
-        return res.status(401).json({ error: 'Access Denied: Session token is invalid or expired.' });
+        return res.status(401).json({ error: err.message || 'Access Denied: Authentication session token required to delete logs.' });
+      }
+      if (decoded.id !== sessionId) {
+        return res.status(403).json({ error: 'Access Denied: You are not authorized to delete this trace history.' });
       }
     } else {
       // 3. For guest sessions, enforce lightweight session ID validation

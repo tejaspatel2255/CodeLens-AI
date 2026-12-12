@@ -42,4 +42,21 @@ CREATE TABLE IF NOT EXISTS public.code_analyses (
 
 -- Index user_session for efficient history queries
 CREATE INDEX IF NOT EXISTS idx_code_analyses_user_session ON public.code_analyses(user_session);
+CREATE INDEX IF NOT EXISTS idx_code_analyses_user_session_created_at
+    ON public.code_analyses(user_session, created_at DESC);
+
+-- Lockdown: enable and force Row Level Security with zero client policies
+-- Backend uses SUPABASE_SERVICE_ROLE_KEY (bypasses RLS); anon/authenticated are denied all access.
+ALTER TABLE public.codelens_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.codelens_users FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE public.codelens_otps ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.codelens_otps FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE public.code_analyses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.code_analyses FORCE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.codelens_users FROM anon, authenticated;
+REVOKE ALL ON TABLE public.codelens_otps FROM anon, authenticated;
+REVOKE ALL ON TABLE public.code_analyses FROM anon, authenticated;
 
