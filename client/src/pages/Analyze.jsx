@@ -8,6 +8,7 @@ import StepCard from '../components/StepCard';
 import BugCard from '../components/BugCard';
 import LoadingAnimation from '../components/LoadingAnimation';
 import ChatAssistant from '../components/ChatAssistant';
+import { buildReportHtml } from '../lib/reportBuilder';
 
 import {
   HelpCircle,
@@ -59,131 +60,45 @@ export default function Analyze() {
   const resultsRef = useRef(null);
   const stepsContainerRef = useRef(null);
 
-  // Export PDF / Print Report Generator
+  // Export PDF / Print Report Generator (XSS-safe Blob in sandboxed iframe)
   const handleExportPDF = () => {
     if (!currentAnalysis) return;
 
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      showToast('Pop-up blocked. Please allow pop-ups to print/export PDF.');
-      return;
-    }
+    const htmlContent = buildReportHtml(currentAnalysis);
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
 
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>CodeLens AI — Analysis Report (${currentAnalysis.language || 'Code'})</title>
-        <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 40px; color: #0f172a; line-height: 1.6; background: #fff; }
-          .header { border-bottom: 3px solid #00f5c4; padding-bottom: 16px; margin-bottom: 24px; }
-          h1 { color: #0f172a; margin: 0 0 6px 0; font-size: 24px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
-          .subtitle { color: #64748b; font-size: 13px; font-weight: 600; }
-          .complexity-bar { display: flex; gap: 12px; margin: 20px 0; }
-          .comp-card { background: #f8fafc; border: 1px solid #cbd5e1; padding: 12px 16px; border-radius: 8px; flex: 1; }
-          .comp-label { font-size: 10px; font-weight: 800; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
-          .comp-val { font-size: 18px; font-weight: 900; font-family: monospace; color: #0284c7; }
-          .section { margin-bottom: 28px; }
-          .section-title { font-size: 14px; font-weight: 800; text-transform: uppercase; color: #334155; letter-spacing: 1px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
-          .code-box { background: #080c14; color: #00f5c4; padding: 16px; border-radius: 8px; font-family: monospace; white-space: pre-wrap; font-size: 13px; line-height: 1.5; border: 1px solid #1e2d45; }
-          .step-card { border: 1px solid #e2e8f0; padding: 14px 16px; border-radius: 8px; margin-bottom: 10px; background: #f8fafc; }
-          .step-num { font-weight: 800; color: #7c6dfa; font-size: 13px; margin-bottom: 4px; display: block; }
-          .bug-card { border: 1px solid #fca5a5; background: #fff1f2; padding: 14px 16px; border-radius: 8px; margin-bottom: 10px; }
-          .bug-title { color: #e11d48; font-weight: 800; font-size: 13px; margin-bottom: 4px; }
-          .badge { display: inline-block; background: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; margin-right: 6px; margin-bottom: 6px; }
-          .opt-item { background: #fefce8; border: 1px solid #fef08a; color: #854d0e; padding: 10px 14px; border-radius: 8px; font-size: 12px; margin-bottom: 8px; font-weight: 600; }
-          @media print { body { padding: 0; } }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h1>CodeLens AI — Debugging & Trace Report</h1>
-          <div class="subtitle">Generated: ${new Date().toLocaleString()} | Target Language: <strong>${currentAnalysis.language || 'Detected'}</strong></div>
-        </div>
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.setAttribute('sandbox', 'allow-modals allow-same-origin');
 
-        ${currentAnalysis.complexity ? `
-          <div class="complexity-bar">
-            <div class="comp-card">
-              <div class="comp-label">Time Complexity</div>
-              <div class="comp-val">${currentAnalysis.complexity.time || 'O(N)'}</div>
-              <div style="font-size: 11px; color: #64748b; margin-top: 4px;">${currentAnalysis.complexity.timeExplanation || ''}</div>
-            </div>
-            <div class="comp-card">
-              <div class="comp-label">Space Complexity</div>
-              <div class="comp-val" style="color: #7c6dfa;">${currentAnalysis.complexity.space || 'O(1)'}</div>
-              <div style="font-size: 11px; color: #64748b; margin-top: 4px;">${currentAnalysis.complexity.spaceExplanation || ''}</div>
-            </div>
-            ${currentAnalysis.complexity.optimalComparison ? `
-              <div class="comp-card">
-                <div class="comp-label">Efficiency Status</div>
-                <div class="comp-val" style="color: #10b981; font-size: 14px;">${currentAnalysis.complexity.optimalComparison}</div>
-              </div>
-            ` : ''}
-          </div>
-        ` : ''}
+    const cleanup = () => {
+      URL.revokeObjectURL(url);
+      if (iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+    };
 
-        <div class="section">
-          <div class="section-title">1. Execution Flow & Concept Overview</div>
-          <p style="font-style: italic; color: #334155; margin-bottom: 12px;">"${currentAnalysis.flow || 'No summary available.'}"</p>
-          <div>
-            ${(currentAnalysis.concepts || []).map(c => {
-              const name = typeof c === 'string' ? c : c.name;
-              return `<span class="badge">${name}</span>`;
-            }).join('')}
-          </div>
-        </div>
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        // Fallback: open isolated Blob tab with noopener if sandbox print is restricted
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } finally {
+        setTimeout(cleanup, 60000);
+      }
+    };
 
-        ${(currentAnalysis.optimizations && currentAnalysis.optimizations.length > 0) ? `
-          <div class="section">
-            <div class="section-title">Suggested Performance Optimizations</div>
-            ${currentAnalysis.optimizations.map(opt => `<div class="opt-item">⚡ ${opt}</div>`).join('')}
-          </div>
-        ` : ''}
-
-        <div class="section">
-          <div class="section-title">2. Original Source Code</div>
-          <div class="code-box">${(currentAnalysis.original_code || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
-        </div>
-
-        ${(currentAnalysis.bugs && currentAnalysis.bugs.length > 0) ? `
-          <div class="section">
-            <div class="section-title">3. Detected Code Bugs (${currentAnalysis.bugs.length})</div>
-            ${currentAnalysis.bugs.map((b, i) => `
-              <div class="bug-card">
-                <div class="bug-title">Defect #${i + 1}: ${b.issue}</div>
-                <p style="margin: 4px 0;"><strong>Buggy Line:</strong> <code>${b.line}</code></p>
-                <p style="margin: 4px 0;"><strong>Suggested Fix:</strong> <code>${b.fix}</code></p>
-                <p style="margin: 4px 0;"><strong>Reasoning:</strong> ${b.why || 'N/A'}</p>
-              </div>
-            `).join('')}
-          </div>
-        ` : ''}
-
-        <div class="section">
-          <div class="section-title">4. Step-by-Step Execution Breakdown</div>
-          ${(currentAnalysis.steps || []).map(s => `
-            <div class="step-card">
-              <span class="step-num">Step #${s.step}: ${s.title || 'Execution Frame'}</span>
-              <p style="margin: 4px 0;"><strong>Statement:</strong> <code>${s.line}</code></p>
-              <p style="margin: 4px 0;"><strong>Explanation:</strong> ${s.explanation}</p>
-              ${s.backend ? `<p style="margin: 4px 0; font-size: 12px; color: #64748b;"><strong>Under the Hood:</strong> ${s.backend}</p>` : ''}
-            </div>
-          `).join('')}
-        </div>
-
-        <script>
-          window.onload = function() {
-            setTimeout(function() {
-              window.print();
-            }, 300);
-          }
-        </script>
-      </body>
-      </html>
-    `;
-
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+    iframe.src = url;
+    document.body.appendChild(iframe);
     showToast("Opening PDF Print Preview...");
   };
 

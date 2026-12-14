@@ -89,3 +89,23 @@ END $$;
 - **`REDIS_URL`** *(Recommended for multi-instance production)*: Redis connection string (e.g. `redis://...` or `rediss://...`) so rate limiters persist across server restarts and instances. Without `REDIS_URL`, an in-memory store is used and a startup warning is logged in production.
 - Ensure `ALLOW_OTP_DEV_FALLBACK` is removed/unset in production.
 
+---
+
+## Phase 3 — Client XSS, CORS and Security Headers
+
+### 1. Render Environment Variables (CORS)
+1. Confirm `ALLOWED_ORIGINS` contains your exact production frontend URL(s) using `https://` (in `NODE_ENV=production`, non-`https://` origins such as `http://localhost:5173` are ignored by the server):
+   ```env
+   ALLOWED_ORIGINS=https://code-lens-ai-gray.vercel.app
+   ```
+2. *(Optional)* Only if you want Vercel preview deployments to access the API, set **both**:
+   ```env
+   ALLOW_VERCEL_PREVIEWS=true
+   VERCEL_PROJECT_PREFIX=code-lens-ai
+   ```
+   *(All other `*.vercel.app` origins are now rejected with `403 { "error": "Origin not allowed" }`.)*
+
+### 2. Vercel CSP Host Check
+- `client/vercel.json` pins `connect-src` to `https://codelens-ai-n7t1.onrender.com` (matching your `VITE_API_URL`), `https://api.github.com`, and `https://raw.githubusercontent.com`. If your backend URL ever changes, update `connect-src` in `client/vercel.json` to match `VITE_API_URL`.
+
+
