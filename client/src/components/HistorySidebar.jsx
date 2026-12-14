@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Calendar, ChevronRight, Terminal, Inbox, Trash2, Loader2 } from 'lucide-react';
@@ -19,10 +19,43 @@ export default function HistorySidebar() {
     fetchAnalysisById,
     setCurrentAnalysis,
     deleteHistoryItem,
+    confirmAction,
+    notify,
   } = useApp();
 
   const navigate = useNavigate();
   const [openingId, setOpeningId] = useState(null);
+  const drawerRef = useRef(null);
+  const closeBtnRef = useRef(null);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    closeBtnRef.current?.focus();
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSidebarOpen(false);
+        return;
+      }
+      if (e.key === 'Tab' && drawerRef.current) {
+        const focusables = drawerRef.current.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen, setSidebarOpen]);
 
   const handleItemClick = async (item) => {
     setOpeningId(item.id);
@@ -39,7 +72,7 @@ export default function HistorySidebar() {
         }
       }, 100);
     } catch (err) {
-      alert(err.message || 'Unable to load analysis details.');
+      notify?.(err.message || 'Unable to load analysis details.', 'error');
     } finally {
       setOpeningId(null);
     }
@@ -89,6 +122,10 @@ export default function HistorySidebar() {
           />
 
           <motion.div
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Session trace history"
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
@@ -103,6 +140,8 @@ export default function HistorySidebar() {
                 </span>
               </div>
               <button
+                ref={closeBtnRef}
+                type="button"
                 onClick={() => setSidebarOpen(false)}
                 className="p-1.5 rounded-lg border border-border/50 text-mutedMain hover:text-textMain hover:bg-surface2 transition-all cursor-pointer"
                 aria-label="Close sidebar"
@@ -152,21 +191,26 @@ export default function HistorySidebar() {
                           </span>
 
                           <button
+                            type="button"
                             onClick={async (e) => {
                               e.stopPropagation();
-                              if (
-                                window.confirm(
-                                  'Are you sure you want to permanently delete this execution log from your history?'
-                                )
-                              ) {
+                              const ok = await confirmAction({
+                                title: 'Delete Execution Log?',
+                                message: 'Are you sure you want to permanently delete this execution log from your history?',
+                                confirmLabel: 'Delete',
+                                destructive: true,
+                              });
+                              if (ok) {
                                 try {
                                   await deleteHistoryItem(item.id);
+                                  notify?.('History log deleted.');
                                 } catch (err) {
-                                  alert(err.message || 'Unable to delete history log.');
+                                  notify?.(err.message || 'Unable to delete history log.', 'error');
                                 }
                               }
                             }}
-                            className="p-1 rounded hover:bg-accentRed/15 text-mutedMain/50 hover:text-accentRed transition-all cursor-pointer z-30"
+                            aria-label="Delete session log"
+                            className="p-1 rounded hover:bg-accentRed/15 text-mutedMain/70 hover:text-accentRed transition-all cursor-pointer z-30"
                             title="Delete Session Log"
                           >
                             <Trash2 className="h-3.5 w-3.5" />

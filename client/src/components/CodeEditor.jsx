@@ -3,6 +3,10 @@ import { FileCode, Clipboard, Copy, Trash2, Check, Sparkles, Terminal, RefreshCw
 import { useApp } from '../context/AppContext';
 import { useNavigate } from 'react-router-dom';
 import ProjectScannerModal from './ProjectScannerModal';
+import { apiFetch } from '../lib/api';
+import { safeStorage } from '../lib/safeStorage';
+import { safeCopy, safePaste } from '../lib/clipboard';
+import { MAX_ANALYZE_CHARS } from '../lib/constants';
 
 const EDITOR_THEMES = {
   'tokyo-night': {
@@ -61,14 +65,12 @@ const LANGUAGE_PILLS = [
   { name: 'JavaScript', ext: 'js', color: 'text-green-400 bg-green-400/15 border-green-400/30' }
 ];
 
-const MAX_ANALYZE_CHARS = Number.parseInt(import.meta.env.VITE_MAX_ANALYZE_CHARS, 10) || 15000;
-
 export default function CodeEditor({ onAnalyze, loading, activeLine }) {
-  const { currentAnalysis, setCurrentAnalysis, user, getApiUrl } = useApp();
+  const { currentAnalysis, setCurrentAnalysis, user, notify } = useApp();
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const isOverLimit = code.length > MAX_ANALYZE_CHARS;
-  const [theme, setTheme] = useState(() => localStorage.getItem('codelens_editor_theme') || 'tokyo-night');
+  const [theme, setTheme] = useState(() => safeStorage.get('codelens_editor_theme', 'tokyo-night'));
   const [copied, setCopied] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [detectedLang, setDetectedLang] = useState('');
@@ -81,7 +83,7 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
 
   const handleSelectTheme = (tKey) => {
     setTheme(tKey);
-    localStorage.setItem('codelens_editor_theme', tKey);
+    safeStorage.set('codelens_editor_theme', tKey);
     showToast(`Editor theme changed to ${EDITOR_THEMES[tKey]?.name || tKey}`);
   };
 
@@ -95,24 +97,16 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
     setConverting(true);
     showToast(`Converting code to ${targetLang}...`);
     try {
-      const token = localStorage.getItem('codelens_auth_token');
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const res = await fetch(`${getApiUrl()}/api/generate/convert`, {
+      const data = await apiFetch('/api/generate/convert', {
         method: 'POST',
-        headers,
-        body: JSON.stringify({
+        body: {
           code,
           sourceLanguage: activeLang,
           targetLanguage: targetLang
-        })
+        },
+        timeoutMs: 50000,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to convert');
-      
+
       setCode(data.convertedCode);
       setManualLang(targetLang);
       showToast(`Successfully converted to ${targetLang}!`);
@@ -129,15 +123,13 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
     if (currentAnalysis && currentAnalysis.original_code) {
       setCode(currentAnalysis.original_code);
     } else {
-      // Check for draft generated code passing through from Generate page
-      const draftCode = localStorage.getItem('codelens_draft_code');
-      const draftLang = localStorage.getItem('codelens_draft_lang');
+      const draftCode = safeStorage.get('codelens_draft_code');
+      const draftLang = safeStorage.get('codelens_draft_lang');
       if (draftCode) {
         setCode(draftCode);
         if (draftLang) setManualLang(draftLang);
-        // Clear it so it doesn't persist across random unmounts
-        localStorage.removeItem('codelens_draft_code');
-        localStorage.removeItem('codelens_draft_lang');
+        safeStorage.remove('codelens_draft_code');
+        safeStorage.remove('codelens_draft_lang');
       }
     }
   }, [currentAnalysis]);
@@ -194,25 +186,27 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
 
   // Clipboard Paste Helper
   const handlePaste = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) {
-        setCode(text);
-        setManualLang(''); // Reset manual selection to let auto-detect check it
-        showToast("Code pasted successfully!");
-      }
-    } catch (err) {
+    const res = await safePaste();
+    if (res.ok && res.text) {
+      setCode(res.text);
+      setManualLang('');
+      showToast("Code pasted successfully!");
+    } else {
       showToast("Clipboard read blocked. Paste using Ctrl+V directly.");
     }
   };
 
   // Clipboard Copy Helper
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!code.trim()) return;
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    showToast("Code copied to clipboard!");
-    setTimeout(() => setCopied(false), 2000);
+    const res = await safeCopy(code);
+    if (res.ok) {
+      setCopied(true);
+      showToast("Code copied to clipboard!");
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      notify?.("Copy failed. Select the code and press Ctrl+C.", "error");
+    }
   };
 
   // Keyboard shortcut handler (Ctrl + Enter)
@@ -380,7 +374,9 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
 
 
           <button
+            type="button"
             onClick={handlePaste}
+            aria-label="Paste code from clipboard"
             className="p-1.5 rounded-lg text-mutedMain hover:text-textMain hover:bg-surface2 transition-all"
             title="Paste from clipboard"
           >
@@ -389,16 +385,20 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
 
 
           <button
+            type="button"
             onClick={handleCopy}
             disabled={!code.trim()}
+            aria-label="Copy all code"
             className="p-1.5 rounded-lg text-mutedMain hover:text-textMain hover:bg-surface2 transition-all disabled:opacity-30 disabled:hover:bg-transparent"
             title="Copy all code"
           >
             {copied ? <Check className="h-4 w-4 text-accentCyan" /> : <Copy className="h-4 w-4" />}
           </button>
           <button
+            type="button"
             onClick={() => { setCode(''); setManualLang(''); showToast("Cleared workspace."); }}
             disabled={!code.trim()}
+            aria-label="Clear workspace code"
             className="p-1.5 rounded-lg text-mutedMain hover:text-accentRed hover:bg-accentRed/10 transition-all disabled:opacity-30 disabled:hover:bg-transparent"
             title="Clear all text"
           >
@@ -440,6 +440,7 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
           ) : (
             <textarea
               ref={textareaRef}
+              aria-label="Source code editor"
               value={code}
               onChange={(e) => setCode(e.target.value)}
               wrap="off"

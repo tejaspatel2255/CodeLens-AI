@@ -1,9 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { MessageSquare, X, Send, Bot, User, Sparkles, Loader2 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { apiFetch } from '../lib/api';
 
 export default function ChatAssistant({ codeContext }) {
-  const { getApiUrl } = useApp();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([
@@ -34,37 +33,23 @@ export default function ChatAssistant({ codeContext }) {
     setLoading(true);
 
     try {
-      const token = localStorage.getItem('codelens_auth_token');
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const res = await fetch(`${getApiUrl()}/api/analyze/ask`, {
+      const data = await apiFetch('/api/analyze/ask', {
         method: 'POST',
-        headers,
-        body: JSON.stringify({
+        body: {
           question: userMessage,
           codeContext: codeContext || '',
           history: newMessages.slice(-6)
-        })
+        },
+        timeoutMs: 40000,
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        let msg = data.error || 'Failed to get answer';
-        if (data.code === 'RATE_LIMITED' && data.retryAfter) {
-          msg = `${msg} (Retry in ~${data.retryAfter}s)`;
-        }
-        throw new Error(msg);
-      }
 
       setMessages((prev) => [...prev, { sender: 'assistant', text: data.reply }]);
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        { sender: 'assistant', text: err.message || 'Sorry, I ran into an issue answering that. Please try again.' }
-      ]);
+      let msg = err.message || 'Sorry, I ran into an issue answering that. Please try again.';
+      if (err.code === 'RATE_LIMITED' && err.retryAfter) {
+        msg = `${msg} (Retry in ~${err.retryAfter}s)`;
+      }
+      setMessages((prev) => [...prev, { sender: 'assistant', text: msg }]);
     } finally {
       setLoading(false);
     }
@@ -77,7 +62,9 @@ export default function ChatAssistant({ codeContext }) {
       {!open && (
         <div className="flex justify-end">
           <button
+            type="button"
             onClick={() => setOpen(true)}
+            aria-label="Open CodeLens AI Tutor chat"
             className="flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-accentCyan to-accentPurple text-background font-heading font-black text-[11px] sm:text-xs uppercase tracking-wider shadow-[0_0_25px_rgba(0,245,196,0.35)] hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer"
           >
             <MessageSquare className="h-4 w-4 fill-current shrink-0" />
@@ -104,7 +91,9 @@ export default function ChatAssistant({ codeContext }) {
             </div>
 
             <button
+              type="button"
               onClick={() => setOpen(false)}
+              aria-label="Close AI Tutor chat"
               className="p-1.5 rounded-lg text-mutedMain hover:text-textMain hover:bg-surface transition-colors cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -155,15 +144,18 @@ export default function ChatAssistant({ codeContext }) {
 
           {/* Input Footer */}
           <form onSubmit={handleSend} className="p-3 border-t border-border/80 bg-surface2/40 flex items-center gap-2">
+            <label htmlFor="chat-assistant-input" className="sr-only">Ask a question about this code</label>
             <input
+              id="chat-assistant-input"
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask a question about this code..."
-              className="flex-1 bg-background/80 border border-border/60 rounded-xl px-3.5 py-2 text-xs text-textMain placeholder:text-mutedMain/50 outline-none focus:border-accentCyan/60 transition-colors"
+              className="flex-1 bg-background/80 border border-border/60 rounded-xl px-3.5 py-2 text-xs text-textMain placeholder:text-mutedMain/70 outline-none focus:border-accentCyan/60 transition-colors"
             />
             <button
               type="submit"
+              aria-label="Send question"
               disabled={!input.trim() || loading}
               className="p-2 rounded-xl bg-accentCyan text-background disabled:opacity-30 hover:opacity-90 transition-opacity cursor-pointer"
             >

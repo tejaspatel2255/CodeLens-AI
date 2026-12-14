@@ -18,6 +18,8 @@ export default function History() {
     shareAnalysis,
     setCurrentAnalysis,
     sessionId,
+    confirmAction,
+    notify,
   } = useApp();
 
   const navigate = useNavigate();
@@ -60,11 +62,13 @@ export default function History() {
   const handleShareToggle = async (e, item) => {
     e.stopPropagation();
     const desiredPublic = !item.is_public;
-    if (
-      desiredPublic &&
-      !window.confirm('Anyone with the link can view this code. Make this analysis public?')
-    ) {
-      return;
+    if (desiredPublic) {
+      const confirmed = await confirmAction({
+        title: 'Make Analysis Public?',
+        message: 'Anyone with the link can view this code.',
+        confirmLabel: 'Make Public & Copy Link',
+      });
+      if (!confirmed) return;
     }
 
     setSharingId(item.id);
@@ -73,12 +77,17 @@ export default function History() {
       const res = await shareAnalysis(item.id, desiredPublic);
       if (res.isPublic) {
         const shareUrl = `${window.location.origin}${res.shareUrl || `/analyze?id=${item.id}`}`;
-        navigator.clipboard?.writeText(shareUrl).catch(() => {});
-        setActionMsg('Analysis made public and share link copied to clipboard!');
+        const copyRes = await import('../lib/clipboard').then((m) => m.safeCopy(shareUrl));
+        setActionMsg(
+          copyRes.ok
+            ? 'Analysis made public and share link copied to clipboard!'
+            : 'Analysis made public. Copy the link from the trace view.'
+        );
       } else {
         setActionMsg('Analysis is now private.');
       }
     } catch (err) {
+      notify?.(err.message || 'Unable to update sharing status.', 'error');
       setActionMsg(err.message || 'Unable to update sharing status.');
     } finally {
       setSharingId(null);

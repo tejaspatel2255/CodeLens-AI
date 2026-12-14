@@ -16,7 +16,7 @@ export default {
         accentRed: "#ff6b6b",
         accentYellow: "#ffd93d",
         textMain: "#e8f0fe",
-        mutedMain: "#94a3b8",
+        mutedMain: "#a3b3c6",
       },
       fontFamily: {
         heading: ["Syne", "sans-serif"],

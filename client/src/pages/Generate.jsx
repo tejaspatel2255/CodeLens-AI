@@ -5,9 +5,11 @@ import { useGenerate } from '../hooks/useGenerate';
 import { useApp } from '../context/AppContext';
 import { Code, Terminal, Play, ArrowRight, Lightbulb, Check, Server, FileCode2, Copy } from 'lucide-react';
 import LoadingAnimation from '../components/LoadingAnimation';
+import { safeStorage } from '../lib/safeStorage';
+import { safeCopy } from '../lib/clipboard';
 
 export default function Generate() {
-  const { user } = useApp();
+  const { user, notify } = useApp();
   const [question, setQuestion] = useState('');
   const [language, setLanguage] = useState('');
   const [result, setResult] = useState(null);
@@ -31,18 +33,21 @@ export default function Generate() {
 
   const handleAnalyzeGeneratedCode = () => {
     if (result && result.code) {
-      // Store the generated code temporarily in localStorage to populate the analyze editor
-      localStorage.setItem('codelens_draft_code', result.code);
-      localStorage.setItem('codelens_draft_lang', result.language || language || 'javascript');
+      safeStorage.set('codelens_draft_code', result.code);
+      safeStorage.set('codelens_draft_lang', result.language || language || 'javascript');
       navigate('/analyze');
     }
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (result && result.code) {
-      navigator.clipboard.writeText(result.code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const res = await safeCopy(result.code);
+      if (res.ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      } else {
+        notify?.('Copy failed. Select the generated code and copy manually.', 'error');
+      }
     }
   };
 
@@ -93,23 +98,25 @@ export default function Generate() {
               
               <form onSubmit={handleGenerate} className="space-y-5">
                 <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase font-bold tracking-wider text-mutedMain">
+                  <label htmlFor="generate-language" className="text-[10px] uppercase font-bold tracking-wider text-mutedMain">
                     Programming Language (Optional)
                   </label>
                   <input
+                    id="generate-language"
                     type="text"
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
                     placeholder="e.g. Python, Java, C++"
-                    className="w-full px-4 py-3 rounded-xl border border-border/80 bg-background font-body text-xs text-textMain placeholder:text-mutedMain/50 focus:border-accentPurple/50 focus:shadow-[0_0_12px_rgba(124,109,250,0.15)] outline-none transition-all"
+                    className="w-full px-4 py-3 rounded-xl border border-border/80 bg-background font-body text-xs text-textMain placeholder:text-mutedMain/60 focus:border-accentPurple/50 focus:shadow-[0_0_12px_rgba(124,109,250,0.15)] outline-none transition-all"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase font-bold tracking-wider text-mutedMain">
+                  <label htmlFor="generate-question" className="text-[10px] uppercase font-bold tracking-wider text-mutedMain">
                     Problem Question & Constraints
                   </label>
                   <textarea
+                    id="generate-question"
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
                     placeholder="E.g. Write a function to reverse a linked list. Constraint: O(1) space complexity."
@@ -148,8 +155,10 @@ export default function Generate() {
 
                   <div className="rounded-xl bg-background border border-border/50 p-4 overflow-x-auto relative group">
                     <button
+                      type="button"
                       onClick={handleCopy}
-                      className="absolute top-3 right-3 p-2 rounded-lg bg-surface border border-border/60 text-mutedMain hover:text-accentCyan hover:bg-surface2 transition-all opacity-0 group-hover:opacity-100 shadow-lg cursor-pointer"
+                      aria-label="Copy generated code"
+                      className="absolute top-3 right-3 p-2 rounded-lg bg-surface border border-border/60 text-mutedMain hover:text-accentCyan hover:bg-surface2 transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 shadow-lg cursor-pointer"
                       title="Copy Code"
                     >
                       {copied ? <Check className="h-4 w-4 text-accentCyan" /> : <Copy className="h-4 w-4" />}

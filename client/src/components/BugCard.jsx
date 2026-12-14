@@ -2,14 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bug, CheckCircle, ShieldAlert, Sparkles, Copy, Check, Wrench } from 'lucide-react';
 import hljs from 'highlight.js';
 import confetti from 'canvas-confetti';
+import { safeCopy } from '../lib/clipboard';
 
 export default function BugCard({ bugs = [], language, onApplyFix }) {
 
   const [copiedIndex, setCopiedIndex] = useState(null);
 
-  // Trigger confetti if clean code (no bugs)
+  // Trigger confetti if clean code (no bugs), respecting prefers-reduced-motion
   useEffect(() => {
-    if (bugs && bugs.length === 0) {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (bugs && bugs.length === 0 && !prefersReduced) {
       // Trigger a clean-code celebration
       const duration = 2 * 1000;
       const animationEnd = Date.now() + duration;
@@ -49,11 +53,13 @@ export default function BugCard({ bugs = [], language, onApplyFix }) {
       }
     }, [codeText]);
 
-    const handleCopy = () => {
+    const handleCopy = async () => {
       if (!codeText) return;
-      navigator.clipboard.writeText(codeText);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const res = await safeCopy(codeText);
+      if (res.ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
     };
 
     return (
@@ -61,7 +67,9 @@ export default function BugCard({ bugs = [], language, onApplyFix }) {
         isFix ? 'border-emerald-500/30' : 'border-rose-500/30'
       }`}>
         <button
+          type="button"
           onClick={handleCopy}
+          aria-label="Copy code snippet"
           className="absolute right-2 top-2 p-1.5 rounded-md bg-background/80 hover:bg-surface border border-border/30 text-mutedMain hover:text-textMain transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 z-10"
           title="Copy code snippet"
         >

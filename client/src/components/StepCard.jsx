@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Cpu, Lightbulb, Copy, Check, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import hljs from 'highlight.js';
 import 'highlight.js/styles/tokyo-night-dark.css';
+import { safeCopy } from '../lib/clipboard';
 
 const cardVariants = {
   hidden: { opacity: 0, y: 35 },
@@ -18,6 +19,11 @@ const cardVariants = {
 };
 
 export default function StepCard({ stepData, language, index, onHoverLine }) {
+  const speechSupported =
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof window.SpeechSynthesisUtterance !== 'undefined';
+
   const { step, line, title, explanation, backend, analogy } = stepData;
   const [copied, setCopied] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -26,11 +32,14 @@ export default function StepCard({ stepData, language, index, onHoverLine }) {
   // Stop any active narration when component unmounts
   useEffect(() => {
     return () => {
-      window.speechSynthesis.cancel();
+      if (speechSupported) {
+        window.speechSynthesis.cancel();
+      }
     };
-  }, []);
+  }, [speechSupported]);
 
   const handleSpeak = () => {
+    if (!speechSupported) return;
     if (isSpeaking) {
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
@@ -83,11 +92,13 @@ export default function StepCard({ stepData, language, index, onHoverLine }) {
   }, [line, language]);
 
   // Code Copy Helper
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!line) return;
-    navigator.clipboard.writeText(line);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const res = await safeCopy(line);
+    if (res.ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   return (
@@ -97,9 +108,12 @@ export default function StepCard({ stepData, language, index, onHoverLine }) {
       whileInView="visible"
       viewport={{ once: true, margin: "-80px" }}
       variants={cardVariants}
+      tabIndex={0}
+      onFocus={() => onHoverLine && onHoverLine(line)}
+      onBlur={() => onHoverLine && onHoverLine(null)}
       onMouseEnter={() => onHoverLine && onHoverLine(line)}
       onMouseLeave={() => onHoverLine && onHoverLine(null)}
-      className="glass-card w-full rounded-2xl p-6 relative overflow-visible mb-8 group border border-border/60 hover:border-accentCyan/35 text-left lg:pl-12 transition-all duration-200 cursor-pointer hover:shadow-[0_0_25px_rgba(0,245,196,0.1)]"
+      className="glass-card w-full rounded-2xl p-6 relative overflow-visible mb-8 group border border-border/60 hover:border-accentCyan/35 text-left lg:pl-12 transition-all duration-200 cursor-pointer hover:shadow-[0_0_25px_rgba(0,245,196,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accentCyan"
     >
       {/* Background glow orb on hover */}
       <div className="absolute -top-12 -right-12 h-24 w-24 rounded-full bg-accentCyan/5 blur-xl group-hover:bg-accentCyan/10 transition-colors pointer-events-none" />
@@ -140,7 +154,9 @@ export default function StepCard({ stepData, language, index, onHoverLine }) {
       {/* Interactive Syntax Highlighted Code Block */}
       <div className="relative mb-5 rounded-xl bg-surface2/80 border border-border/40 p-4 font-code text-sm">
         <button
+          type="button"
           onClick={handleCopy}
+          aria-label="Copy line of code"
           className="absolute right-3 top-3 p-1.5 rounded-md bg-background/80 hover:bg-surface border border-border/30 text-mutedMain hover:text-textMain transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 z-10"
           title="Copy line of code"
         >
@@ -161,28 +177,39 @@ export default function StepCard({ stepData, language, index, onHoverLine }) {
               What happens
             </h5>
             {/* Contextual Speak Button */}
-            <button
-              onClick={handleSpeak}
-              className={`p-1.5 rounded-lg border text-mutedMain hover:text-textMain hover:bg-surface2 transition-all cursor-pointer flex items-center gap-1.5 ${
-                isSpeaking 
-                  ? 'bg-accentPurple/20 border-accentPurple text-accentPurple shadow-[0_0_12px_rgba(124,109,250,0.15)]' 
-                  : 'border-transparent bg-transparent hover:border-border/40'
-              }`}
-              title={isSpeaking ? "Stop voice narration" : "Listen to step narration & analogy"}
-            >
-              {isSpeaking ? (
-                <>
-                  <Volume2 className="h-3.5 w-3.5 text-accentPurple" />
-                  <span className="flex items-center gap-0.5 px-0.5">
-                    <span className="voice-wave-bar voice-wave-bar-1 text-accentPurple"></span>
-                    <span className="voice-wave-bar voice-wave-bar-2 text-accentPurple"></span>
-                    <span className="voice-wave-bar voice-wave-bar-3 text-accentPurple"></span>
-                  </span>
-                </>
-              ) : (
-                <VolumeX className="h-3.5 w-3.5" />
-              )}
-            </button>
+            {speechSupported ? (
+              <button
+                type="button"
+                onClick={handleSpeak}
+                aria-label={isSpeaking ? 'Stop voice narration' : 'Listen to step narration and analogy'}
+                className={`p-1.5 rounded-lg border text-mutedMain hover:text-textMain hover:bg-surface2 transition-all cursor-pointer flex items-center gap-1.5 ${
+                  isSpeaking
+                    ? 'bg-accentPurple/20 border-accentPurple text-accentPurple shadow-[0_0_12px_rgba(124,109,250,0.15)]'
+                    : 'border-transparent bg-transparent hover:border-border/40'
+                }`}
+                title={isSpeaking ? "Stop voice narration" : "Listen to step narration & analogy"}
+              >
+                {isSpeaking ? (
+                  <>
+                    <Volume2 className="h-3.5 w-3.5 text-accentPurple" />
+                    <span className="flex items-center gap-0.5 px-0.5">
+                      <span className="voice-wave-bar voice-wave-bar-1 text-accentPurple"></span>
+                      <span className="voice-wave-bar voice-wave-bar-2 text-accentPurple"></span>
+                      <span className="voice-wave-bar voice-wave-bar-3 text-accentPurple"></span>
+                    </span>
+                  </>
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" />
+                )}
+              </button>
+            ) : (
+              <span
+                className="text-[10px] font-mono text-mutedMain px-2 py-0.5 rounded border border-border/40"
+                title="Speech synthesis is not supported in this browser"
+              >
+                Audio N/A
+              </span>
+            )}
           </div>
           <p className="text-xs sm:text-sm text-textMain/75 leading-relaxed font-body">
             {explanation}

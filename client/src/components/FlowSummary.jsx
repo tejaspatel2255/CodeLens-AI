@@ -3,6 +3,10 @@ import { Network, Zap, Sparkles, Volume2, VolumeX, GraduationCap, Cpu, HardDrive
 import ConceptTags from './ConceptTags';
 
 export default function FlowSummary({ flow, concepts = [], optimizations = [], steps = [], complexity }) {
+  const speechSupported =
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof window.SpeechSynthesisUtterance !== 'undefined';
 
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isSpeakingDetailed, setIsSpeakingDetailed] = useState(false);
@@ -36,12 +40,15 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
   // Stop any active speech synthesis when component unmounts
   useEffect(() => {
     return () => {
-      window.speechSynthesis.cancel();
+      if (speechSupported) {
+        window.speechSynthesis.cancel();
+      }
     };
-  }, []);
+  }, [speechSupported]);
 
   // 1. QUICK SUMMARY NARRATOR
   const startSpeaking = (rateToUse = speechRate, resume = false) => {
+    if (!speechSupported) return;
     window.speechSynthesis.cancel();
     if (!flow) return;
 
@@ -107,6 +114,7 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
 
   // 2. DETAILED LINE-BY-LINE TUTOR MONOLOGUE
   const startSpeakingDetailed = (rateToUse = speechRate, resume = false) => {
+    if (!speechSupported) return;
     window.speechSynthesis.cancel();
     if (!steps || steps.length === 0) return;
 
@@ -226,9 +234,20 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
 
         {/* Audio Explainer Buttons bar */}
         <div className="flex items-center gap-2 flex-wrap">
+          {!speechSupported ? (
+            <span
+              className="px-3 py-1.5 rounded-xl border border-border/60 bg-surface2/40 text-[10px] font-mono text-mutedMain"
+              title="Browser speech synthesis is not supported in this environment"
+            >
+              Voice narration unsupported in this browser
+            </span>
+          ) : (
+            <>
           {/* Speed Selector Toggle */}
           <button
+            type="button"
             onClick={cycleSpeechRate}
+            aria-label={`Voice playback speed ${speechRate}x`}
             className="px-2.5 py-1.5 rounded-xl border border-border/80 bg-surface2/60 hover:bg-surface2 text-[10px] font-mono font-bold text-accentYellow tracking-wider transition-all cursor-pointer shadow-sm hover:scale-105 active:scale-95"
             title="Click to cycle voice playback speed (1.0x, 1.25x, 1.5x)"
           >
@@ -238,7 +257,9 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
           {/* Button 1: Quick Flow Summary */}
           {flow && (
             <button
+              type="button"
               onClick={handleSpeak}
+              aria-label={isSpeaking ? 'Stop flow narration' : 'Narrate overall control flow'}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[10px] font-heading font-black uppercase tracking-widest transition-all duration-300 cursor-pointer shadow-lg hover:scale-102 active:scale-98 ${
                 isSpeaking
                   ? 'bg-accentPurple/25 border-accentPurple text-accentPurple shadow-[0_0_20px_rgba(124,109,250,0.25)] animate-pulse'
@@ -254,7 +275,9 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
           {/* Button 2: Detailed Tutor Walkthrough */}
           {steps && steps.length > 0 && (
             <button
+              type="button"
               onClick={handleSpeakDetailed}
+              aria-label={isSpeakingDetailed ? 'Stop detailed AI tutor' : 'Listen to detailed explanation'}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[10px] font-heading font-black uppercase tracking-widest transition-all duration-300 cursor-pointer shadow-lg hover:scale-102 active:scale-98 ${
                 isSpeakingDetailed
                   ? 'bg-accentCyan/25 border-accentCyan text-accentCyan shadow-[0_0_20px_rgba(0,245,196,0.25)] animate-pulse'
@@ -265,6 +288,8 @@ export default function FlowSummary({ flow, concepts = [], optimizations = [], s
               <GraduationCap className="h-4 w-4" />
               <span>{isSpeakingDetailed ? "Tutor Speaking..." : "Detailed AI Tutor"}</span>
             </button>
+          )}
+            </>
           )}
         </div>
       </div>

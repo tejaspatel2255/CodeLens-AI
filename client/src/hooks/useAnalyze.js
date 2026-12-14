@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
+import { apiFetch } from '../lib/api';
 
 export const useAnalyze = () => {
   const { sessionId, setCurrentAnalysis, fetchHistory } = useApp();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const abortRef = useRef(null);
 
   const analyze = async (code, language) => {
     if (!code || !code.trim()) {
@@ -12,37 +14,21 @@ export const useAnalyze = () => {
       return null;
     }
 
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
 
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('codelens_auth_token');
-      const headers = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const response = await fetch(`${apiUrl}/api/analyze`, {
+      const data = await apiFetch('/api/analyze', {
         method: 'POST',
-        headers,
-        body: JSON.stringify({ code, sessionId, language }),
+        body: { code, sessionId, language },
+        timeoutMs: 50000,
+        signal: controller.signal,
       });
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        let msg = errorData.error || 'An unexpected server error occurred.';
-        if (errorData.code === 'RATE_LIMITED' && errorData.retryAfter) {
-          msg = `${msg} (Retry in ~${errorData.retryAfter}s)`;
-        }
-        throw new Error(msg);
-      }
-
-      const data = await response.json();
-      
-      // Inject original_code and normalize persistence/ownership flags
       const enrichedData = {
         original_code: code,
         saved: data.saved !== false && Boolean(data.id),
@@ -52,15 +38,17 @@ export const useAnalyze = () => {
 
       setCurrentAnalysis(enrichedData);
 
-      // Refresh the session history only when persisted
       if (sessionId && enrichedData.saved) {
         fetchHistory(sessionId);
       }
-      
+
       return enrichedData;
     } catch (err) {
-      console.error('UseAnalyze Hook Error:', err);
-      setError(err.message || 'Failed to analyze code. Please check your server connection.');
+      let msg = err.message || 'Failed to analyze code. Please check your server connection.';
+      if (err.code === 'RATE_LIMITED' && err.retryAfter) {
+        msg = `${msg} (Retry in ~${err.retryAfter}s)`;
+      }
+      setError(msg);
       throw err;
     } finally {
       setLoading(false);
@@ -71,6 +59,6 @@ export const useAnalyze = () => {
     loading,
     error,
     analyze,
-    setError
+    setError,
   };
 };

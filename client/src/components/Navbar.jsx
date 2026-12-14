@@ -18,6 +18,7 @@ import {
   FolderClock
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { safeCopy } from '../lib/clipboard';
 
 export default function Navbar() {
   const { sidebarOpen, setSidebarOpen, user, logout, deleteAccount } = useApp();
@@ -78,11 +79,13 @@ export default function Navbar() {
     }
   };
 
-  const handleCopyEmail = () => {
+  const handleCopyEmail = async () => {
     if (user?.email) {
-      navigator.clipboard.writeText(user.email);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const res = await safeCopy(user.email);
+      if (res.ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
     }
   };
 
@@ -218,7 +221,9 @@ export default function Navbar() {
                         </div>
 
                         <button
+                          type="button"
                           onClick={handleCopyEmail}
+                          aria-label="Copy email address"
                           className="p-1.5 rounded-lg border border-border/60 bg-surface/60 hover:bg-surface2 text-mutedMain hover:text-accentCyan transition-colors cursor-pointer shrink-0"
                           title="Copy Email Address"
                         >
@@ -391,24 +396,37 @@ export default function Navbar() {
       )}
       {/* Delete Account Password Confirmation Modal */}
       {deleteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm px-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm px-4"
+          onClick={() => !deletingAccount && setDeleteModalOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !deletingAccount) setDeleteModalOpen(false);
+          }}
+        >
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleConfirmDeleteAccount}
             className="w-full max-w-md rounded-2xl border border-accentRed/40 bg-surface p-6 shadow-2xl space-y-4 text-left"
           >
-            <h3 className="font-heading text-base font-black uppercase tracking-wider text-accentRed">
+            <h3 id="delete-account-title" className="font-heading text-base font-black uppercase tracking-wider text-accentRed">
               Delete Account &amp; Data
             </h3>
             <p className="text-xs text-mutedMain leading-relaxed">
               This permanently deletes your CodeLens account, OTP records, and all saved code analyses. Enter your current password to confirm.
             </p>
             {deleteError && (
-              <div className="rounded-xl border border-accentRed/30 bg-accentRed/10 p-3 text-xs text-accentRed">
+              <div role="alert" className="rounded-xl border border-accentRed/30 bg-accentRed/10 p-3 text-xs text-accentRed">
                 {deleteError}
               </div>
             )}
+            <label htmlFor="delete-account-password" className="sr-only">Current password</label>
             <input
+              id="delete-account-password"
               type="password"
+              autoFocus
               value={deletePassword}
               onChange={(e) => setDeletePassword(e.target.value)}
               placeholder="Enter current password"

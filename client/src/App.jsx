@@ -1,38 +1,52 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { AppProvider } from './context/AppContext';
+import ErrorBoundary from './components/ErrorBoundary';
 import Navbar from './components/Navbar';
 import HistorySidebar from './components/HistorySidebar';
 import Home from './pages/Home';
-import Analyze from './pages/Analyze';
-import History from './pages/History';
-import Generate from './pages/Generate';
-import Auth from './pages/Auth';
+
+const Analyze = lazy(() => import('./pages/Analyze'));
+const Generate = lazy(() => import('./pages/Generate'));
+const History = lazy(() => import('./pages/History'));
+const Auth = lazy(() => import('./pages/Auth'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+
+function RouteLoader() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center text-xs font-mono text-mutedMain uppercase tracking-widest">
+      Loading workspace...
+    </div>
+  );
+}
 
 export default function App() {
   return (
-    <AppProvider>
-      <Router>
-        <div className="relative min-h-screen bg-background text-textMain flex flex-col max-w-full">
-          {/* Global Navigation Header Bar */}
-          <Navbar />
-          
-          {/* Global History Sliding Drawer */}
-          <HistorySidebar />
-
-          {/* Content container mounting active routes */}
-          <main className="flex-grow w-full max-w-full flex flex-col">
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/analyze" element={<Analyze />} />
-              <Route path="/generate" element={<Generate />} />
-              <Route path="/history" element={<History />} />
-              <Route path="/auth" element={<Auth />} />
-              <Route path="/forgot-password" element={<Auth initialMode="forgot_email" />} />
-            </Routes>
-          </main>
-        </div>
-      </Router>
-    </AppProvider>
+    <MotionConfig reducedMotion="user">
+      <AppProvider>
+        <ErrorBoundary>
+          <Router>
+            <div className="relative min-h-screen bg-background text-textMain flex flex-col max-w-full overflow-x-hidden">
+              <Navbar />
+              <HistorySidebar />
+              <main className="flex-grow w-full max-w-full flex flex-col">
+                <Suspense fallback={<RouteLoader />}>
+                  <Routes>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/analyze" element={<Analyze />} />
+                    <Route path="/generate" element={<Generate />} />
+                    <Route path="/history" element={<History />} />
+                    <Route path="/auth" element={<Auth />} />
+                    <Route path="/forgot-password" element={<Auth initialMode="forgot_email" />} />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </Suspense>
+              </main>
+            </div>
+          </Router>
+        </ErrorBoundary>
+      </AppProvider>
+    </MotionConfig>
   );
 }

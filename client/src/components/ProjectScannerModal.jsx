@@ -1,216 +1,382 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FolderArchive, GitBranch, Upload, X, Check, Loader2, FileCode, Layers, ArrowRight } from 'lucide-react';
 import JSZip from 'jszip';
+import { MAX_ANALYZE_CHARS } from '../lib/constants';
 
+const MAX_ZIP_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_ZIP_ENTRIES = 300;
+const MAX_SINGLE_ENTRY_BYTES = 250 * 1024; // 250 KB uncompressed cap per entry
+
+const VALID_SOURCE_EXTS = [
+  '.js', '.jsx', '.ts', '.tsx', '.py', '.java',
+  '.cpp', '.cc', '.cxx', '.c', '.h', '.hpp',
+  '.go', '.rs', '.cs', '.kt', '.php', '.sql',
+  '.html', '.css', '.json',
+];
+
+const IGNORED_PATH_SEGMENTS = ['node_modules/', '.git/', 'dist/', 'build/', '__pycache__/'];
+
+function isIgnoredPath(filePath) {
+  const lower = filePath.toLowerCase();
+  return IGNORED_PATH_SEGMENTS.some((seg) => lower.includes(seg));
+}
+
+function hasValidSourceExt(filePath) {
+  const lower = filePath.toLowerCase();
+  return VALID_SOURCE_EXTS.some((ext) => lower.endsWith(ext));
+}
+
+export function parseGithubInput(rawInput) {
+  if (typeof rawInput !== 'string') return null;
+  let clean = rawInput.trim();
+  if (!clean) return null;
+
+  clean = clean.replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/+$/, '');
+  const parts = clean.split('/').filter(Boolean);
+  if (parts.length < 2) return null;
+
+  const owner = parts[0];
+  const repo = parts[1].replace(/\.git$/i, '');
+  if (!owner || !repo) return null;
+
+  let branchHint = null;
+  let subPath = '';
+  if ((parts[2] === 'tree' || parts[2] === 'blob') && parts[3]) {
+    branchHint = parts[3];
+    if (parts.length > 4) {
+      subPath = parts.slice(4).join('/').replace(/^\/+|\/+$/g, '');
+    }
+  }
+
+  return { owner, repo, branchHint, subPath };
+}
+
+function formatGithubError(response, data) {
+  if (response.status === 404) {
+    return 'Repository or branch not found (or repository is private). Only public GitHub repositories are supported.';
+  }
+  if (response.status === 403 || response.status === 429) {
+    const resetHeader = response.headers.get('x-ratelimit-reset');
+    if (resetHeader) {
+      const resetMs = Number.parseInt(resetHeader, 10) * 1000;
+      if (Number.isFinite(resetMs) && resetMs > Date.now()) {
+        const minsLeft = Math.max(1, Math.ceil((resetMs - Date.now()) / 60000));
+        const resetTime = new Date(resetMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return `GitHub API rate limit exceeded. Please try again at ${resetTime} (in ~${minsLeft} min).`;
+      }
+    }
+    return 'GitHub API rate limit exceeded or repository access forbidden. Please try again later.';
+  }
+  return data?.message || `GitHub request failed (${response.status}).`;
+}
 
 export default function ProjectScannerModal({ isOpen, onClose, onImportCode }) {
-  const [activeTab, setActiveTab] = useState('zip'); // 'zip' | 'github'
+  const [activeTab, setActiveTab] = useState('zip');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [githubUrl, setGithubUrl] = useState('');
   const [scannedFiles, setScannedFiles] = useState([]);
+  const [skippedFiles, setSkippedFiles] = useState([]);
   const [projectSummary, setProjectSummary] = useState(null);
+  const modalRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const previousFocusRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    previousFocusRef.current = document.activeElement;
+    closeBtnRef.current?.focus();
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose?.();
+        return;
+      }
+      if (e.key === 'Tab' && modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+        previousFocusRef.current.focus();
+      }
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  // Process uploaded .zip archive using JSZip
   const handleZipUpload = async (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
 
     setLoading(true);
     setError('');
     setScannedFiles([]);
+    setSkippedFiles([]);
     setProjectSummary(null);
 
     try {
+      if (file.size > MAX_ZIP_BYTES) {
+        throw new Error('Zip archive exceeds the 5 MB size limit. Please upload a smaller archive.');
+      }
+
       const zip = new JSZip();
       const contents = await zip.loadAsync(file);
+      const entryKeys = Object.keys(contents.files);
+
+      if (entryKeys.length > MAX_ZIP_ENTRIES) {
+        throw new Error(`Zip archive contains ${entryKeys.length} entries (max ${MAX_ZIP_ENTRIES}). Please remove build/dependency folders.`);
+      }
 
       const filesList = [];
+      const skipped = [];
       let combinedCode = `// ===== MULTI-FILE PROJECT SCAN: ${file.name} =====\n\n`;
+      let truncatedAny = false;
 
-      const validExts = ['.js', '.jsx', '.ts', '.tsx', '.py', '.java', '.cpp', '.c', '.h', '.html', '.css', '.json'];
-
-      const MAX_TOTAL_CHARS = 18000;
-      let totalChars = 0;
-
-      for (const relativePath of Object.keys(contents.files)) {
+      for (const relativePath of entryKeys) {
         const zipObj = contents.files[relativePath];
         if (zipObj.dir) continue;
-        if (relativePath.includes('node_modules/') || relativePath.includes('.git/') || relativePath.includes('dist/')) continue;
+        if (isIgnoredPath(relativePath) || !hasValidSourceExt(relativePath)) {
+          skipped.push(relativePath);
+          continue;
+        }
 
-        const ext = relativePath.substring(relativePath.lastIndexOf('.')).toLowerCase();
-        if (validExts.includes(ext)) {
-          let text = await zipObj.async('text');
-          
-          // Truncate individual file if project total is getting large
-          if (totalChars + text.length > MAX_TOTAL_CHARS) {
-            const allowed = Math.max(500, MAX_TOTAL_CHARS - totalChars);
-            text = text.substring(0, allowed) + `\n// ... [File truncated for optimal AI trace speed] ...`;
-          }
+        const uncompressedSize = zipObj._data?.uncompressedSize ?? 0;
+        if (uncompressedSize > MAX_SINGLE_ENTRY_BYTES) {
+          skipped.push(`${relativePath} (>250 KB)`);
+          continue;
+        }
 
-          totalChars += text.length;
+        const text = await zipObj.async('text');
+        if (text.includes('\u0000')) {
+          skipped.push(`${relativePath} (binary)`);
+          continue;
+        }
 
-          filesList.push({
-            path: relativePath,
-            size: text.length,
-            extension: ext,
-            content: text
-          });
+        const header = `// --------------------------------------------------\n// FILE: ${relativePath}\n// --------------------------------------------------\n`;
+        const remainingBudget = MAX_ANALYZE_CHARS - combinedCode.length - header.length - 4;
+        if (remainingBudget <= 200) {
+          skipped.push(`${relativePath} (budget reached)`);
+          truncatedAny = true;
+          continue;
+        }
 
-          combinedCode += `// --------------------------------------------------\n`;
-          combinedCode += `// FILE: ${relativePath}\n`;
-          combinedCode += `// --------------------------------------------------\n`;
-          combinedCode += `${text}\n\n`;
+        let contentToAppend = text;
+        if (text.length > remainingBudget) {
+          const suffix = '\n// ... [truncated to fit analysis budget]';
+          contentToAppend = text.slice(0, Math.max(0, remainingBudget - suffix.length)) + suffix;
+          truncatedAny = true;
+        }
 
-          if (totalChars >= MAX_TOTAL_CHARS) break;
+        combinedCode += `${header}${contentToAppend}\n\n`;
+        filesList.push({
+          path: relativePath,
+          size: contentToAppend.length,
+        });
+
+        if (combinedCode.length >= MAX_ANALYZE_CHARS - 200) {
+          truncatedAny = true;
+          break;
         }
       }
 
       if (filesList.length === 0) {
-        throw new Error("No readable source code files (.js, .py, .java, .cpp, etc.) found in .zip");
+        throw new Error('No readable source code files found in .zip archive.');
       }
 
       setScannedFiles(filesList);
+      setSkippedFiles(skipped);
       setProjectSummary({
         projectName: file.name.replace(/\.zip$/i, ''),
         fileCount: filesList.length,
-        combinedCode
+        truncated: truncatedAny,
+        combinedCode: combinedCode.slice(0, MAX_ANALYZE_CHARS),
       });
-
     } catch (err) {
-      setError(err.message || "Failed to parse zip archive");
+      setError(err.message || 'Failed to parse zip archive.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Fetch public GitHub repository / folder files via GitHub API
   const handleGithubFetch = async () => {
-    if (!githubUrl.trim()) return;
-
-    // Parse owner and repo from URL (e.g., https://github.com/owner/repo or owner/repo)
-    let clean = githubUrl.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '');
-    const parts = clean.split('/');
-    if (parts.length < 2) {
-      setError("Invalid GitHub repository format. Use: owner/repository or full URL");
+    const parsed = parseGithubInput(githubUrl);
+    if (!parsed) {
+      setError('Invalid GitHub repository format. Use owner/repo or a https://github.com/owner/repo URL.');
       return;
     }
 
-    const [owner, repo] = parts;
+    const { owner, repo, branchHint, subPath } = parsed;
     setLoading(true);
     setError('');
     setScannedFiles([]);
+    setSkippedFiles([]);
     setProjectSummary(null);
 
     try {
-      // Request tree via GitHub REST API (recursive)
-      const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/main?recursive=1`);
-      let data = await res.json();
-
-      if (!res.ok) {
-        // Fallback to 'master' branch if 'main' fails
-        const fallbackRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/master?recursive=1`);
-        data = await fallbackRes.json();
-        if (!fallbackRes.ok) {
-          throw new Error(data.message || "Repository not found or rate limited");
-        }
+      // 1. Fetch repository metadata to resolve default_branch
+      const repoRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
+      const repoData = await repoRes.json().catch(() => ({}));
+      if (!repoRes.ok) {
+        throw new Error(formatGithubError(repoRes, repoData));
       }
 
-      const validExts = ['.js', '.jsx', '.ts', '.tsx', '.py', '.java', '.cpp', '.c'];
-      const codeTreeItems = (data.tree || []).filter(item => 
-        item.type === 'blob' && 
-        !item.path.includes('node_modules/') && 
-        !item.path.includes('.git/') &&
-        validExts.some(ext => item.path.endsWith(ext))
-      ).slice(0, 8); // Top 8 core source files to stay performant
+      const branch = branchHint || repoData.default_branch || 'main';
 
-      if (codeTreeItems.length === 0) {
-        throw new Error("No standard source files (.js, .py, .java, .cpp) found in repo root");
+      // 2. Fetch tree for the resolved branch
+      const treeRes = await fetch(
+        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`
+      );
+      const treeData = await treeRes.json().catch(() => ({}));
+      if (!treeRes.ok) {
+        throw new Error(formatGithubError(treeRes, treeData));
       }
 
-      // Fetch raw file contents
+      const prefix = subPath ? `${subPath}/` : '';
+      const allBlobs = (treeData.tree || []).filter(
+        (item) =>
+          item.type === 'blob' &&
+          (!prefix || item.path.startsWith(prefix)) &&
+          !isIgnoredPath(item.path) &&
+          hasValidSourceExt(item.path)
+      );
+
+      if (allBlobs.length === 0) {
+        throw new Error('No supported source files found in that repository path.');
+      }
+
+      const selectedBlobs = allBlobs.slice(0, 12);
+      const skipped = allBlobs.slice(12).map((b) => `${b.path} (file cap)`);
       const fetchedFiles = [];
-      let combinedCode = `// ===== MULTI-FILE GITHUB SCAN: ${owner}/${repo} =====\n\n`;
+      let combinedCode = `// ===== MULTI-FILE GITHUB SCAN: ${owner}/${repo} (${branch}) =====\n\n`;
+      let truncatedAny = skipped.length > 0;
 
-      for (const item of codeTreeItems) {
-        const rawRes = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/master/${item.path}`);
-        let text = "";
-        if (rawRes.ok) {
-          text = await rawRes.text();
-        } else {
-          const mainRawRes = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/main/${item.path}`);
-          if (mainRawRes.ok) text = await mainRawRes.text();
+      for (const item of selectedBlobs) {
+        if (item.size && item.size > MAX_SINGLE_ENTRY_BYTES) {
+          skipped.push(`${item.path} (>250 KB)`);
+          continue;
         }
 
-        if (text) {
-          fetchedFiles.push({
-            path: item.path,
-            size: text.length,
-            content: text
-          });
-
-          combinedCode += `// --------------------------------------------------\n`;
-          combinedCode += `// FILE: ${item.path}\n`;
-          combinedCode += `// --------------------------------------------------\n`;
-          combinedCode += `${text}\n\n`;
+        const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
+        const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${encodedPath}`;
+        const rawRes = await fetch(rawUrl);
+        if (!rawRes.ok) {
+          skipped.push(`${item.path} (HTTP ${rawRes.status})`);
+          continue;
         }
+
+        const text = await rawRes.text();
+        if (!text || text.includes('\u0000')) {
+          skipped.push(`${item.path} (empty/binary)`);
+          continue;
+        }
+
+        const header = `// --------------------------------------------------\n// FILE: ${item.path}\n// --------------------------------------------------\n`;
+        const remainingBudget = MAX_ANALYZE_CHARS - combinedCode.length - header.length - 4;
+        if (remainingBudget <= 200) {
+          skipped.push(`${item.path} (budget reached)`);
+          truncatedAny = true;
+          break;
+        }
+
+        let contentToAppend = text;
+        if (text.length > remainingBudget) {
+          const suffix = '\n// ... [truncated to fit analysis budget]';
+          contentToAppend = text.slice(0, Math.max(0, remainingBudget - suffix.length)) + suffix;
+          truncatedAny = true;
+        }
+
+        combinedCode += `${header}${contentToAppend}\n\n`;
+        fetchedFiles.push({ path: item.path, size: contentToAppend.length });
+      }
+
+      if (fetchedFiles.length === 0) {
+        throw new Error('Could not load any readable source files from this repository.');
       }
 
       setScannedFiles(fetchedFiles);
+      setSkippedFiles(skipped);
       setProjectSummary({
         projectName: `${owner}/${repo}`,
         fileCount: fetchedFiles.length,
-        combinedCode
+        truncated: truncatedAny,
+        combinedCode: combinedCode.slice(0, MAX_ANALYZE_CHARS),
       });
-
     } catch (err) {
-      setError(err.message || "Failed to fetch GitHub repository");
+      setError(err.message || 'Failed to fetch GitHub repository.');
     } finally {
       setLoading(false);
     }
   };
 
   const handleConfirmImport = () => {
-    if (projectSummary && projectSummary.combinedCode) {
+    if (projectSummary?.combinedCode) {
       onImportCode(projectSummary.combinedCode);
       onClose();
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md animate-fade-in">
-      <div className="glass-card w-full max-w-xl rounded-2xl border border-border/80 bg-surface/95 shadow-2xl p-6 relative space-y-6 text-left">
-        
-        {/* Header */}
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md animate-fade-in"
+      onClick={onClose}
+    >
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="scanner-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="glass-card w-full max-w-xl rounded-2xl border border-border/80 bg-surface/95 shadow-2xl p-6 relative space-y-6 text-left max-h-[90vh] overflow-y-auto"
+      >
         <div className="flex items-center justify-between border-b border-border/40 pb-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accentCyan/10 border border-accentCyan/30 text-accentCyan">
               <Layers className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-heading text-base font-extrabold uppercase tracking-wider text-textMain">
+              <h3 id="scanner-modal-title" className="font-heading text-base font-extrabold uppercase tracking-wider text-textMain">
                 Multi-File Project Import
               </h3>
               <p className="text-xs text-mutedMain font-medium">
-                Scan .zip archives or public GitHub repositories into a unified execution stack
+                Scan .zip archives (max 5 MB / 300 entries) or public GitHub repos
               </p>
             </div>
           </div>
-          <button 
+          <button
+            ref={closeBtnRef}
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg border border-border/40 text-mutedMain hover:text-textMain hover:bg-surface2 transition-colors"
+            aria-label="Close project import modal"
+            className="p-1.5 rounded-lg border border-border/40 text-mutedMain hover:text-textMain hover:bg-surface2 transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Tab Switcher (.ZIP vs GitHub) */}
-        <div className="flex border-b border-border/60 bg-surface2/30 rounded-xl p-1 gap-1">
+        <div className="flex border-b border-border/60 bg-surface2/30 rounded-xl p-1 gap-1" role="tablist">
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'zip'}
             onClick={() => { setActiveTab('zip'); setError(''); }}
-            className={`flex-1 py-2.5 px-4 rounded-lg font-heading text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 py-2.5 px-4 rounded-lg font-heading text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer ${
               activeTab === 'zip'
                 ? 'bg-accentCyan/15 border border-accentCyan/30 text-accentCyan shadow-[0_0_12px_rgba(0,245,196,0.1)]'
                 : 'text-mutedMain hover:text-textMain'
@@ -220,8 +386,11 @@ export default function ProjectScannerModal({ isOpen, onClose, onImportCode }) {
             <span>Upload .ZIP Archive</span>
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'github'}
             onClick={() => { setActiveTab('github'); setError(''); }}
-            className={`flex-1 py-2.5 px-4 rounded-lg font-heading text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 py-2.5 px-4 rounded-lg font-heading text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer ${
               activeTab === 'github'
                 ? 'bg-accentPurple/15 border border-accentPurple/30 text-accentPurple shadow-[0_0_12px_rgba(124,109,250,0.1)]'
                 : 'text-mutedMain hover:text-textMain'
@@ -230,38 +399,39 @@ export default function ProjectScannerModal({ isOpen, onClose, onImportCode }) {
             <GitBranch className="h-4 w-4" />
             <span>Import GitHub Repo</span>
           </button>
-
         </div>
 
-        {/* Tab 1: ZIP Upload Input */}
         {activeTab === 'zip' && (
           <div className="space-y-4">
             <label className="flex flex-col items-center justify-center border-2 border-dashed border-border/80 hover:border-accentCyan/50 rounded-2xl p-8 bg-surface2/20 hover:bg-surface2/40 transition-all cursor-pointer group">
               <Upload className="h-10 w-10 text-mutedMain group-hover:text-accentCyan group-hover:scale-110 transition-all mb-2" />
               <span className="text-xs font-bold uppercase tracking-wider text-textMain">Choose .zip file from your computer</span>
-              <span className="text-[10px] text-mutedMain pt-1">Extracts JS, TS, Python, Java, C++ source files automatically</span>
-              <input type="file" accept=".zip" onChange={handleZipUpload} className="hidden" />
+              <span className="text-[10px] text-mutedMain pt-1">Supports JS, TS, Python, Java, C/C++, Go, Rust, C#, Kotlin, PHP, SQL</span>
+              <input type="file" accept=".zip" onChange={handleZipUpload} className="sr-only" />
             </label>
           </div>
         )}
 
-        {/* Tab 2: GitHub URL Fetch Input */}
         {activeTab === 'github' && (
           <div className="space-y-4">
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-mutedMain">Public GitHub Repo URL or Path</label>
-              <div className="flex gap-2">
+              <label htmlFor="github-repo-input" className="text-xs font-bold uppercase tracking-wider text-mutedMain block">
+                Public GitHub Repo URL, owner/repo, or /tree/branch/folder
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
                 <input
+                  id="github-repo-input"
                   type="text"
-                  placeholder="e.g. facebook/react or https://github.com/owner/repository"
+                  placeholder="e.g. owner/repo or https://github.com/owner/repo/tree/main/src"
                   value={githubUrl}
                   onChange={(e) => setGithubUrl(e.target.value)}
                   className="flex-1 bg-surface2/50 border border-border/80 rounded-xl px-4 py-2.5 text-xs text-textMain focus:outline-none focus:border-accentPurple"
                 />
                 <button
+                  type="button"
                   onClick={handleGithubFetch}
                   disabled={loading || !githubUrl.trim()}
-                  className="px-4 py-2.5 rounded-xl bg-accentPurple text-background font-heading text-xs font-extrabold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-all flex items-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl bg-accentPurple text-background font-heading text-xs font-extrabold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <span>Scan Repo</span>}
                 </button>
@@ -270,14 +440,12 @@ export default function ProjectScannerModal({ isOpen, onClose, onImportCode }) {
           </div>
         )}
 
-        {/* Error Alert */}
         {error && (
-          <div className="p-3 rounded-xl border border-red-500/30 bg-red-500/10 text-red-400 text-xs font-medium">
+          <div role="alert" className="p-3 rounded-xl border border-red-500/30 bg-red-500/10 text-red-400 text-xs font-medium">
             {error}
           </div>
         )}
 
-        {/* Loading Spinner Indicator */}
         {loading && (
           <div className="flex items-center justify-center py-6 text-accentCyan gap-2 text-xs font-bold font-mono">
             <Loader2 className="h-5 w-5 animate-spin" />
@@ -285,30 +453,43 @@ export default function ProjectScannerModal({ isOpen, onClose, onImportCode }) {
           </div>
         )}
 
-        {/* Scanned Files List Preview */}
         {projectSummary && !loading && (
           <div className="space-y-3 rounded-xl border border-border/60 bg-background/60 p-4 animate-fade-in">
-            <div className="flex items-center justify-between text-xs border-b border-border/40 pb-2">
+            <div className="flex items-center justify-between text-xs border-b border-border/40 pb-2 gap-2 flex-wrap">
               <span className="font-bold text-accentCyan uppercase tracking-wider flex items-center gap-1.5">
                 <Check className="h-4 w-4 text-accentCyan" /> {projectSummary.projectName}
               </span>
               <span className="text-[10px] font-mono bg-accentCyan/10 text-accentCyan px-2 py-0.5 rounded font-bold">
-                {projectSummary.fileCount} Source Files Scanned
+                {projectSummary.fileCount} Files ({projectSummary.combinedCode.length.toLocaleString()} chars)
               </span>
             </div>
+
+            {projectSummary.truncated && (
+              <p className="text-[11px] text-accentYellow font-medium">
+                Output trimmed to fit the {MAX_ANALYZE_CHARS.toLocaleString()}-character analysis budget.
+              </p>
+            )}
 
             <div className="max-h-36 overflow-y-auto space-y-1.5 pr-2 custom-scrollbar">
               {scannedFiles.map((f, idx) => (
                 <div key={idx} className="flex items-center justify-between text-[11px] font-code py-1 px-2.5 rounded bg-surface2/40 border border-border/30">
-                  <span className="text-textMain/90 flex items-center gap-1.5">
-                    <FileCode className="h-3.5 w-3.5 text-accentPurple" /> {f.path}
+                  <span className="text-textMain/90 flex items-center gap-1.5 truncate">
+                    <FileCode className="h-3.5 w-3.5 text-accentPurple shrink-0" /> {f.path}
                   </span>
-                  <span className="text-mutedMain text-[9px]">{f.size} bytes</span>
+                  <span className="text-mutedMain text-[9px] shrink-0">{f.size} chars</span>
                 </div>
               ))}
             </div>
 
+            {skippedFiles.length > 0 && (
+              <p className="text-[10px] text-mutedMain">
+                Skipped {skippedFiles.length} item(s): {skippedFiles.slice(0, 4).join(', ')}
+                {skippedFiles.length > 4 ? ` (+${skippedFiles.length - 4} more)` : ''}
+              </p>
+            )}
+
             <button
+              type="button"
               onClick={handleConfirmImport}
               className="w-full py-3 rounded-xl bg-accentCyan text-background font-heading text-xs font-extrabold uppercase tracking-widest shadow-[0_0_20px_rgba(0,245,196,0.25)] hover:shadow-[0_0_30px_rgba(0,245,196,0.4)] transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
             >
@@ -317,7 +498,6 @@ export default function ProjectScannerModal({ isOpen, onClose, onImportCode }) {
             </button>
           </div>
         )}
-
       </div>
     </div>
   );
