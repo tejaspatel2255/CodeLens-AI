@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase.js';
-import { verifyBearerToken, isValidUuidV4 } from '../middleware/auth.js';
+import { verifySessionWithDb, isValidUuidV4 } from '../middleware/auth.js';
 
 const MOCK_TEMPLATES = [
   {
@@ -255,9 +255,9 @@ export const getHistory = async (req, res) => {
     if (userRecord) {
       let decoded;
       try {
-        decoded = verifyBearerToken(req.headers.authorization);
+        decoded = await verifySessionWithDb(req.headers.authorization);
       } catch (err) {
-        return res.status(401).json({ error: err.message || 'Access Denied: Authentication session token required.' });
+        return res.status(err.statusCode || 401).json({ error: err.message || 'Access Denied: Authentication session token required.' });
       }
       if (decoded.id !== sessionId) {
         return res.status(403).json({ error: 'Access Denied: You are not authorized to view this trace history.' });
@@ -330,7 +330,7 @@ export const getAnalysisById = async (req, res) => {
 
     // 2. Otherwise, check JWT authorization to verify if requester owns the analysis
     try {
-      const decoded = verifyBearerToken(req.headers.authorization);
+      const decoded = await verifySessionWithDb(req.headers.authorization);
       if (decoded.id === data.user_session) {
         return res.status(200).json(data);
       }
@@ -395,9 +395,9 @@ export const deleteAnalysis = async (req, res) => {
     if (userRecord) {
       let decoded;
       try {
-        decoded = verifyBearerToken(req.headers.authorization);
+        decoded = await verifySessionWithDb(req.headers.authorization);
       } catch (err) {
-        return res.status(401).json({ error: err.message || 'Access Denied: Authentication session token required to delete logs.' });
+        return res.status(err.statusCode || 401).json({ error: err.message || 'Access Denied: Authentication session token required to delete logs.' });
       }
       if (decoded.id !== sessionId) {
         return res.status(403).json({ error: 'Access Denied: You are not authorized to delete this trace history.' });

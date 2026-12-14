@@ -34,7 +34,7 @@ async function run() {
     throw new Error(`Failed to seed temporary test users: ${insertErr.message}`);
   }
 
-  const tokenA = jwt.sign({ id: userAId, email: userAEmail }, JWT_SECRET, { expiresIn: '5m' });
+  const tokenA = jwt.sign({ id: userAId, email: userAEmail, token_version: 0 }, JWT_SECRET, { expiresIn: '5m' });
   const resetPurposeToken = jwt.sign(
     { id: userAId, email: userAEmail, purpose: 'password_reset' },
     JWT_SECRET,

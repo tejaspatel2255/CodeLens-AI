@@ -160,8 +160,22 @@ export const AppProvider = ({ children }) => {
     setSessionId(userData.id);
   };
 
-  // Sign out user cleanly
-  const logout = () => {
+  // Sign out user cleanly (optionally revoking all sessions via server token_version bump)
+  const logout = async (everywhere = false) => {
+    const token = localStorage.getItem('codelens_auth_token');
+    if (everywhere && token) {
+      try {
+        await fetch(`${getApiUrl()}/api/auth/logout-all`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        });
+      } catch (err) {
+        console.warn('Sign out everywhere request failed:', err?.message);
+      }
+    }
+
     localStorage.removeItem('codelens_auth_token');
     setUser(null);
     // Revert to local storage guest session on sign out

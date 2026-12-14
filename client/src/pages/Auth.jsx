@@ -42,6 +42,7 @@ export default function Auth({ initialMode }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
+  const [emailRetryAction, setEmailRetryAction] = useState(null);
 
   // OTP inputs state & verification animation state
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
@@ -98,9 +99,57 @@ export default function Auth({ initialMode }) {
 
   const getApiUrl = () => import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
+  const formatApiError = (response, resData, fallback) => {
+    if (response.status === 429) {
+      const headerRetry = parseInt(response.headers.get('Retry-After'), 10);
+      const retrySec = Number.isFinite(resData?.retryAfterSeconds)
+        ? resData.retryAfterSeconds
+        : Number.isFinite(headerRetry) && headerRetry > 0
+        ? headerRetry
+        : null;
+
+      if (resData?.error) return resData.error;
+      if (retrySec) {
+        const waitText = retrySec >= 60 ? `${Math.ceil(retrySec / 60)} minute(s)` : `${retrySec} second(s)`;
+        return `Too many requests. Please wait ${waitText} before trying again.`;
+      }
+      return 'Too many requests. Please wait a moment and try again.';
+    }
+    return resData?.error || fallback;
+  };
+
+  const handleResendSignupOtp = async (switchToOtpMode = false) => {
+    setError(null);
+    setSuccess(null);
+    setEmailRetryAction(null);
+
+    try {
+      const response = await fetch(`${getApiUrl()}/api/auth/resend-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      const resData = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 502) {
+          setEmailRetryAction(() => () => handleResendSignupOtp(switchToOtpMode));
+        }
+        throw new Error(formatApiError(response, resData, 'Failed to resend code.'));
+      }
+      setSuccess(resData.message || 'Fresh 6-digit OTP code dispatched to your inbox!');
+      setResendCooldown(60);
+      setOtpStatus('idle');
+      if (switchToOtpMode) {
+        setMode('otp');
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to resend code. Try again in a minute.');
+    }
+  };
+
   // Handle Signup Logic
   const handleSignUp = async (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     if (!email || !password) {
       setError("Please fill in all credentials.");
       return;
@@ -113,6 +162,7 @@ export default function Auth({ initialMode }) {
     setLoading(true);
     setError(null);
     setSuccess(null);
+    setEmailRetryAction(null);
 
     try {
       const response = await fetch(`${getApiUrl()}/api/auth/signup`, {
@@ -121,8 +171,13 @@ export default function Auth({ initialMode }) {
         body: JSON.stringify({ email, password })
       });
 
-      const resData = await response.json();
-      if (!response.ok) throw new Error(resData.error || "Failed to complete signup.");
+      const resData = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 502) {
+          setEmailRetryAction(() => () => handleSignUp());
+        }
+        throw new Error(formatApiError(response, resData, "Failed to complete signup."));
+      }
 
       // Transition to OTP verification stage
       setSuccess("Verification OTP has been sent to your email inbox!");
@@ -147,6 +202,7 @@ export default function Auth({ initialMode }) {
     setLoading(true);
     setError(null);
     setSuccess(null);
+    setEmailRetryAction(null);
 
     try {
       const response = await fetch(`${getApiUrl()}/api/auth/login`, {
@@ -155,23 +211,15 @@ export default function Auth({ initialMode }) {
         body: JSON.stringify({ email, password })
       });
 
-      const resData = await response.json();
+      const resData = await response.json().catch(() => ({}));
       
       if (!response.ok) {
-        // If email is not confirmed, trigger resend and direct to OTP
+        // If email is not confirmed, trigger dedicated resend endpoint (without password) and direct to OTP
         if (response.status === 403 && resData.requiresConfirm) {
-          // Re-trigger OTP generation in backend
-          await fetch(`${getApiUrl()}/api/auth/signup`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password })
-          });
-          setSuccess("Please verify your email. A fresh 6-digit OTP code has been sent to your inbox!");
-          setResendCooldown(60);
-          setMode('otp');
+          await handleResendSignupOtp(true);
           return;
         }
-        throw new Error(resData.error || "Invalid credentials.");
+        throw new Error(formatApiError(response, resData, "Invalid credentials."));
       }
 
       setSuccess("Logged in successfully! Redirecting...");
@@ -240,6 +288,7 @@ export default function Auth({ initialMode }) {
     setLoading(true);
     setError(null);
     setSuccess(null);
+    setEmailRetryAction(null);
 
     try {
       const response = await fetch(`${getApiUrl()}/api/auth/forgot-password`, {
@@ -248,8 +297,13 @@ export default function Auth({ initialMode }) {
         body: JSON.stringify({ email: email.trim() })
       });
 
-      const resData = await response.json();
-      if (!response.ok) throw new Error(resData.error || "Failed to process request.");
+      const resData = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 502) {
+          setEmailRetryAction(() => () => handleForgotEmail());
+        }
+        throw new Error(formatApiError(response, resData, "Failed to process request."));
+      }
 
       setSuccess(resData.message || "If this email is registered, a password reset OTP code has been sent.");
       setOtpDigits(['', '', '', '', '', '']);
@@ -298,7 +352,7 @@ export default function Auth({ initialMode }) {
         await new Promise(r => setTimeout(r, 1600 - elapsedTime));
       }
 
-      if (!response.ok) throw new Error(resData.error || "Invalid or expired OTP code.");
+      if (!response.ok) throw new Error(formatApiError(response, resData, "Invalid or expired OTP code."));
 
       setOtpStatus('verified');
       setVerifyMessage("Password reset OTP verified successfully!");
@@ -355,8 +409,8 @@ export default function Auth({ initialMode }) {
         body: JSON.stringify({ resetToken, newPassword, confirmPassword })
       });
 
-      const resData = await response.json();
-      if (!response.ok) throw new Error(resData.error || "Failed to update password.");
+      const resData = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(formatApiError(response, resData, "Failed to update password."));
 
       try {
         confetti({
@@ -422,7 +476,7 @@ export default function Auth({ initialMode }) {
         await new Promise(r => setTimeout(r, 1600 - elapsedTime));
       }
 
-      if (!response.ok) throw new Error(resData.error || "Invalid or expired OTP code.");
+      if (!response.ok) throw new Error(formatApiError(response, resData, "Invalid or expired OTP code."));
 
       // Success animation sequence
       setOtpStatus('verified');
@@ -496,7 +550,20 @@ export default function Auth({ initialMode }) {
               className="mb-4 rounded-xl border border-accentRed/30 bg-accentRed/5 p-4 text-xs text-accentRed flex gap-2.5 items-start text-left"
             >
               <AlertTriangle className="h-4.5 w-4.5 flex-shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <div className="flex-1 space-y-2">
+                <p>{error}</p>
+                {emailRetryAction && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => emailRetryAction()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-accentRed/40 bg-accentRed/10 hover:bg-accentRed/20 font-bold text-[11px] uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Retry Sending Email</span>
+                  </button>
+                )}
+              </div>
             </motion.div>
           )}
 
@@ -1176,24 +1243,11 @@ export default function Auth({ initialMode }) {
                           disabled={resendCooldown > 0}
                           onClick={async () => {
                             if (resendCooldown > 0) return;
-                            setError(null);
-                            setSuccess(null);
-                            setResendCooldown(60);
                             if (mode === 'forgot_otp') {
+                              setResendCooldown(60);
                               handleForgotEmail();
                             } else {
-                              try {
-                                const response = await fetch(`${getApiUrl()}/api/auth/signup`, {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ email, password })
-                                });
-                                const resData = await response.json();
-                                if (!response.ok) throw new Error(resData.error || "Failed to resend code.");
-                                setSuccess("Fresh 6-digit OTP code dispatched to your inbox!");
-                              } catch (err) {
-                                setError(err.message || "Failed to resend code. Try again in a minute.");
-                              }
+                              await handleResendSignupOtp(false);
                             }
                           }}
                           className={`font-bold transition-colors flex items-center gap-1.5 ${
@@ -1405,25 +1459,11 @@ export default function Auth({ initialMode }) {
                             disabled={resendCooldown > 0}
                             onClick={async () => {
                               if (resendCooldown > 0) return;
-                              setError(null);
-                              setSuccess(null);
-                              setResendCooldown(60);
                               if (mode === 'forgot_otp') {
+                                setResendCooldown(60);
                                 handleForgotEmail();
                               } else {
-                                try {
-                                  const response = await fetch(`${getApiUrl()}/api/auth/signup`, {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ email, password })
-                                  });
-                                  const resData = await response.json();
-                                  if (!response.ok) throw new Error(resData.error || "Failed to resend code.");
-                                  setSuccess("Fresh 6-digit OTP code dispatched to inbox!");
-                                  setOtpStatus('idle');
-                                } catch (err) {
-                                  setError(err.message || "Failed to resend code. Try again in a minute.");
-                                }
+                                await handleResendSignupOtp(false);
                               }
                             }}
                             className={`font-bold transition-colors flex items-center gap-1.5 ${

@@ -40,8 +40,8 @@ export default function Navbar() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async (everywhere = false) => {
+    await logout(everywhere);
     setUserDropdownOpen(false);
     setMobileMenuOpen(false);
     navigate('/');
@@ -229,14 +229,21 @@ export default function Navbar() {
                         </Link>
                       </div>
 
-                      {/* Sign Out Button */}
-                      <div className="pt-2 border-t border-border/50">
+                      {/* Sign Out Buttons */}
+                      <div className="pt-2 border-t border-border/50 space-y-2">
                         <button
-                          onClick={handleLogout}
+                          onClick={() => handleLogout(false)}
                           className="w-full py-2.5 px-3 rounded-xl bg-accentRed/10 border border-accentRed/30 hover:bg-accentRed/20 hover:border-accentRed/50 text-accentRed font-heading text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 shadow-md shadow-accentRed/5"
                         >
                           <LogOut className="h-4 w-4 text-accentRed" />
                           <span>Sign Out Session</span>
+                        </button>
+                        <button
+                          onClick={() => handleLogout(true)}
+                          className="w-full py-2 px-3 rounded-xl bg-surface/60 border border-border/60 hover:border-accentRed/40 hover:text-accentRed text-mutedMain font-heading text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          <span>Sign Out Everywhere</span>
                         </button>
                       </div>
                     </motion.div>
@@ -312,11 +319,18 @@ export default function Navbar() {
               </div>
 
               <button
-                onClick={handleLogout}
+                onClick={() => handleLogout(false)}
                 className="w-full py-2.5 rounded-xl border border-accentRed/30 bg-accentRed/10 text-accentRed font-heading text-xs font-black uppercase tracking-wider text-center cursor-pointer flex items-center justify-center gap-2"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>Sign Out Account</span>
+              </button>
+              <button
+                onClick={() => handleLogout(true)}
+                className="w-full py-2 rounded-xl border border-border/60 bg-surface/60 text-mutedMain hover:text-accentRed font-heading text-[10px] font-bold uppercase tracking-wider text-center cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <LogOut className="h-3 w-3" />
+                <span>Sign Out Everywhere</span>
               </button>
             </div>
           ) : (

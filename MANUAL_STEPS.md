@@ -41,3 +41,51 @@ In your root `.env` (or hosting provider environment settings), you can optional
 ```env
 AI_USER_RATE_LIMIT_MAX=40
 ```
+
+---
+
+## Phase 2 — Authentication and Rate-Limit Hardening
+
+### 1. Run Auth Hardening Migration in Supabase SQL Editor
+If your database already exists, run `server/db/migrations/002_auth_hardening.sql`:
+1. Open **Supabase Dashboard** → **SQL Editor**.
+2. Copy and run the full contents of `server/db/migrations/002_auth_hardening.sql`:
+
+```sql
+ALTER TABLE IF EXISTS public.codelens_users
+  ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE IF EXISTS public.codelens_otps
+  ADD COLUMN IF NOT EXISTS otp_hash TEXT;
+
+ALTER TABLE IF EXISTS public.codelens_otps
+  ADD COLUMN IF NOT EXISTS pending_password_hash TEXT;
+
+ALTER TABLE IF EXISTS public.codelens_otps
+  ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE IF EXISTS public.codelens_otps
+  ADD COLUMN IF NOT EXISTS purpose VARCHAR(50) NOT NULL DEFAULT 'signup';
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'codelens_otps'
+      AND column_name = 'otp'
+      AND is_nullable = 'NO'
+  ) THEN
+    ALTER TABLE public.codelens_otps ALTER COLUMN otp DROP NOT NULL;
+  END IF;
+END $$;
+```
+
+*(For a brand-new database, `server/db/schema.sql` already includes these columns.)*
+
+### 2. Optional Environment Variables (Render / Root `.env`)
+- **`OTP_PEPPER`** *(Optional)*: A dedicated random secret for HMAC-SHA256 OTP hashing (if omitted, `JWT_SECRET` is used).
+- **`REDIS_URL`** *(Recommended for multi-instance production)*: Redis connection string (e.g. `redis://...` or `rediss://...`) so rate limiters persist across server restarts and instances. Without `REDIS_URL`, an in-memory store is used and a startup warning is logged in production.
+- Ensure `ALLOW_OTP_DEV_FALLBACK` is removed/unset in production.
+

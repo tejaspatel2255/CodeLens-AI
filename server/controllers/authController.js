@@ -1,499 +1,684 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { supabase } from '../lib/supabase.js';
 import { JWT_SECRET } from '../lib/env.js';
-import { verifyBearerToken } from '../middleware/auth.js';
+import { verifySessionWithDb } from '../middleware/auth.js';
+import { validateAndNormalizeEmail, validatePassword } from '../lib/passwordPolicy.js';
+
+const BCRYPT_ROUNDS = 12;
+const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_OTP_ATTEMPTS = 5;
+
+function getOtpPepper() {
+  return process.env.OTP_PEPPER?.trim() || JWT_SECRET;
+}
+
+function generateNumericOtp() {
+  return crypto.randomInt(100000, 1000000).toString();
+}
+
+function hashOtp(otp) {
+  return crypto.createHmac('sha256', getOtpPepper()).update(String(otp)).digest('hex');
+}
+
+function verifyOtpHash(candidateOtp, storedHash) {
+  if (!storedHash || typeof storedHash !== 'string') return false;
+  const candidateBuf = Buffer.from(hashOtp(candidateOtp), 'hex');
+  const storedBuf = Buffer.from(storedHash, 'hex');
+  if (candidateBuf.length !== storedBuf.length) return false;
+  return crypto.timingSafeEqual(candidateBuf, storedBuf);
+}
 
 // Helper: Standard DB table error handler
 const handleDbError = (err, res) => {
-  console.error("Database Auth Error:", err);
+  console.error('Database Auth Error:', err);
   if (err.code === '42P01') {
     return res.status(500).json({
-      error: "Authentication database tables are missing in Supabase. Please run the SQL queries inside 'server/db/schema.sql' in your Supabase SQL Editor to establish them!"
+      error: 'Authentication service is temporarily unavailable. Please try again shortly.',
     });
   }
-  return res.status(500).json({ error: err.message || "An authentication database error occurred." });
+  return res.status(500).json({ error: 'An authentication database error occurred.' });
 };
 
-// 1. SIGN UP & DISPATCH EMAIL OTP
-export const signup = async (req, res) => {
-  const { email, password } = req.body;
+// Helper: Dispatch email via Brevo HTTP REST API
+async function dispatchBrevoEmail({ toEmail, subject, htmlContent, otp }) {
+  if (process.env.NODE_ENV === 'development') {
+    console.info(`[DEV ONLY] OTP for ${toEmail}: ${otp}`);
+  }
 
-  if (!email || !password) {
-    return res.status(400).json({ error: "Email and password are required." });
+  const apiKey = (process.env.BREVO_API_KEY || '').trim();
+  const fromEmail = (process.env.BREVO_FROM_EMAIL || '').trim();
+
+  if (!apiKey || !fromEmail) {
+    console.error('Brevo email configuration is missing.');
+    return { ok: false };
   }
 
   try {
-    // Check if user already exists
+    const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'api-key': apiKey,
+      },
+      body: JSON.stringify({
+        sender: { name: 'CodeLens AI', email: fromEmail },
+        to: [{ email: toEmail }],
+        subject,
+        htmlContent,
+      }),
+    });
+
+    if (!brevoRes.ok) {
+      console.error('Brevo email delivery failed with status:', brevoRes.status);
+      return { ok: false };
+    }
+
+    return { ok: true };
+  } catch (err) {
+    console.error('Brevo email delivery error:', err?.message || 'network_error');
+    return { ok: false };
+  }
+}
+
+function buildOtpEmailHtml({ introText, detailText, otp, footerText }) {
+  return `
+    <div style="font-family: Arial, sans-serif; background-color: #080c14; color: #f8fafc; padding: 40px; border-radius: 12px; max-width: 600px; margin: 0 auto; border: 1px solid #1e293b;">
+      <h2 style="color: #00f5c4; text-align: center; text-transform: uppercase; letter-spacing: 2px;">CodeLens AI</h2>
+      <hr style="border-color: #1e293b; margin: 20px 0;" />
+      <p style="font-size: 15px; line-height: 1.6; color: #94a3b8;">${introText}</p>
+      <p style="font-size: 15px; line-height: 1.6; color: #94a3b8;">${detailText}</p>
+      <div style="text-align: center; margin: 30px 0;">
+        <span style="font-family: monospace; font-size: 36px; font-weight: 800; letter-spacing: 8px; color: #00f5c4; background-color: #0c1524; border: 1px solid #00f5c4; padding: 15px 30px; border-radius: 8px; box-shadow: 0 0 15px rgba(0, 245, 196, 0.15);">${otp}</span>
+      </div>
+      <p style="font-size: 12px; color: #64748b; text-align: center; margin-top: 30px;">${footerText}</p>
+    </div>
+  `;
+}
+
+// Shared helper: verify OTP record (purpose, expiry, attempts, constant-time HMAC check)
+async function verifyOtpRecord({ email, code, expectedPurpose }) {
+  const { data: record, error: otpErr } = await supabase
+    .from('codelens_otps')
+    .select('*')
+    .eq('email', email)
+    .maybeSingle();
+
+  if (otpErr) {
+    return { ok: false, dbError: otpErr };
+  }
+
+  if (!record || record.purpose !== expectedPurpose) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        expectedPurpose === 'password_reset'
+          ? 'No active password reset request was found for this email.'
+          : 'No active verification code was found for this email.',
+    };
+  }
+
+  const currentAttempts = record.attempts || 0;
+  if (currentAttempts >= MAX_OTP_ATTEMPTS) {
+    await supabase.from('codelens_otps').delete().eq('email', email);
+    return {
+      ok: false,
+      status: 400,
+      error: 'Too many failed attempts. Please request a new verification code.',
+    };
+  }
+
+  if (new Date() > new Date(record.expires_at)) {
+    await supabase.from('codelens_otps').delete().eq('email', email);
+    return {
+      ok: false,
+      status: 400,
+      error: 'Verification code has expired. Please request a new one.',
+    };
+  }
+
+  if (!verifyOtpHash(String(code).trim(), record.otp_hash)) {
+    const newAttempts = currentAttempts + 1;
+    if (newAttempts >= MAX_OTP_ATTEMPTS) {
+      await supabase.from('codelens_otps').delete().eq('email', email);
+      return {
+        ok: false,
+        status: 400,
+        error: 'Too many failed attempts. Please request a new verification code.',
+      };
+    }
+
+    await supabase.from('codelens_otps').update({ attempts: newAttempts }).eq('id', record.id);
+    return {
+      ok: false,
+      status: 400,
+      error: `Incorrect verification code. (${MAX_OTP_ATTEMPTS - newAttempts} attempts remaining)`,
+    };
+  }
+
+  await supabase.from('codelens_otps').delete().eq('email', email);
+  return { ok: true, record };
+}
+
+function signSessionToken(user) {
+  return jwt.sign(
+    { id: user.id, email: user.email, token_version: user.token_version ?? 0 },
+    JWT_SECRET,
+    { expiresIn: '24h' }
+  );
+}
+
+// 1. SIGN UP & DISPATCH EMAIL OTP
+export const signup = async (req, res) => {
+  const emailCheck = validateAndNormalizeEmail(req.body?.email);
+  if (!emailCheck.valid) {
+    return res.status(400).json({ error: emailCheck.error });
+  }
+
+  const passwordCheck = validatePassword(req.body?.password);
+  if (!passwordCheck.valid) {
+    return res.status(400).json({ error: passwordCheck.error });
+  }
+
+  const normalizedEmail = emailCheck.email;
+
+  try {
     const { data: existingUser, error: checkErr } = await supabase
       .from('codelens_users')
-      .select('*')
-      .eq('email', email.trim().toLowerCase())
+      .select('id, is_verified')
+      .eq('email', normalizedEmail)
       .maybeSingle();
 
     if (checkErr) return handleDbError(checkErr, res);
 
     if (existingUser && existingUser.is_verified) {
-      return res.status(400).json({ error: "An account with this email is already registered and verified." });
+      return res.status(400).json({ error: 'An account with this email is already registered and verified.' });
     }
 
-    // Password Hashing
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password, salt);
+    const passwordHash = await bcrypt.hash(req.body.password, BCRYPT_ROUNDS);
+    const otp = generateNumericOtp();
+    const otpHash = hashOtp(otp);
+    const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
 
-    // Save or update unverified user
-    let userId;
-    if (existingUser) {
-      const { data: updatedUser, error: updateErr } = await supabase
-        .from('codelens_users')
-        .update({ password_hash: passwordHash })
-        .eq('id', existingUser.id)
-        .select()
-        .single();
+    await supabase.from('codelens_otps').delete().eq('email', normalizedEmail);
 
-      if (updateErr) return handleDbError(updateErr, res);
-      userId = updatedUser.id;
-    } else {
-      const { data: newUser, error: insertErr } = await supabase
-        .from('codelens_users')
-        .insert([{ email: email.trim().toLowerCase(), password_hash: passwordHash, is_verified: false }])
-        .select()
-        .single();
-
-      if (insertErr) return handleDbError(insertErr, res);
-      userId = newUser.id;
-    }
-
-    // Generate 6-Digit random numeric OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15-minute expiration
-
-    // Clean up any existing active OTP for this email to prevent unique key violations
-    await supabase.from('codelens_otps').delete().eq('email', email.trim().toLowerCase());
-
-    // Insert the fresh OTP registry
-    const { error: otpErr } = await supabase
-      .from('codelens_otps')
-      .insert([{ email: email.trim().toLowerCase(), otp, expires_at: expiresAt.toISOString() }]);
+    const { error: otpErr } = await supabase.from('codelens_otps').insert([
+      {
+        email: normalizedEmail,
+        otp: null,
+        otp_hash: otpHash,
+        pending_password_hash: passwordHash,
+        expires_at: expiresAt,
+        purpose: 'signup',
+        attempts: 0,
+      },
+    ]);
 
     if (otpErr) return handleDbError(otpErr, res);
 
-    // Dispatch OTP via Brevo HTTP REST API
-    const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'api-key': (process.env.BREVO_API_KEY || '').trim()
-      },
-      body: JSON.stringify({
-        sender: { name: 'CodeLens AI', email: process.env.BREVO_FROM_EMAIL },
-        to: [{ email: email.trim().toLowerCase() }],
-        subject: '🔑 Your CodeLens AI Verification OTP',
-        htmlContent: `
-          <div style="font-family: Arial, sans-serif; background-color: #080c14; color: #f8fafc; padding: 40px; border-radius: 12px; max-width: 600px; margin: 0 auto; border: 1px solid #1e293b;">
-            <h2 style="color: #00f5c4; text-align: center; text-transform: uppercase; letter-spacing: 2px;">CodeLens AI</h2>
-            <hr style="border-color: #1e293b; margin: 20px 0;" />
-            <p style="font-size: 15px; line-height: 1.6; color: #94a3b8;">Welcome to the future of step-by-step trace debugging!</p>
-            <p style="font-size: 15px; line-height: 1.6; color: #94a3b8;">Please verify your registration by entering the secure 6-digit confirmation code below:</p>
-            
-            <div style="text-align: center; margin: 30px 0;">
-              <span style="font-family: monospace; font-size: 36px; font-weight: 800; letter-spacing: 8px; color: #00f5c4; background-color: #0c1524; border: 1px solid #00f5c4; padding: 15px 30px; border-radius: 8px; box-shadow: 0 0 15px rgba(0, 245, 196, 0.15);">${otp}</span>
-            </div>
-
-            <p style="font-size: 12px; color: #64748b; text-align: center; margin-top: 30px;">This verification code will expire in 15 minutes. If you did not trigger this request, please disregard this email.</p>
-          </div>
-        `
-      })
+    const emailResult = await dispatchBrevoEmail({
+      toEmail: normalizedEmail,
+      subject: 'Your CodeLens AI Verification OTP',
+      otp,
+      htmlContent: buildOtpEmailHtml({
+        introText: 'Welcome to the future of step-by-step trace debugging!',
+        detailText: 'Please verify your registration by entering the secure 6-digit confirmation code below:',
+        otp,
+        footerText: 'This verification code will expire in 10 minutes. If you did not trigger this request, please disregard this email.',
+      }),
     });
 
-    if (!brevoRes.ok) {
-      const errBody = await brevoRes.json().catch(() => ({}));
-      console.error('❌ Brevo Email Error:', brevoRes.status, errBody);
-
-      // Graceful fallback if Brevo account is pending activation
-      if (brevoRes.status === 403 || (errBody.message && errBody.message.includes('not yet activated'))) {
-        console.warn(`⚠️ [PENDING ACTIVATION FALLBACK] Brevo account pending activation. Your registration OTP code for ${email} is: [ ${otp} ]`);
-        
-        // In development / non-production environments, expose OTP in message for easy testing
-        const isDev = process.env.NODE_ENV !== 'production' || process.env.ALLOW_OTP_DEV_FALLBACK === 'true';
-        return res.status(200).json({
-          message: isDev 
-            ? `Verification OTP generated! (Brevo pending activation - Your OTP Code is: ${otp})`
-            : `Verification OTP generated! Brevo account is currently completing 1-time activation review. Please check server logs or try again shortly.`,
-          previewUrl: null
-        });
-      }
-
-
-      return res.status(500).json({
-        error: 'Failed to send verification email: ' + (errBody.message || brevoRes.statusText)
-      });
+    if (!emailResult.ok) {
+      return res.status(502).json({ error: "We couldn't send the email, please try again shortly" });
     }
 
-    const brevoData = await brevoRes.json();
-    console.log('📧 Verification OTP dispatched successfully via Brevo:', brevoData.messageId);
-
-    return res.status(200).json({ 
-      message: "Verification OTP dispatched successfully!",
-      previewUrl: null 
+    return res.status(200).json({
+      message: 'Verification OTP dispatched successfully!',
     });
-
   } catch (err) {
-    console.error("Signup Crash Error:", err);
-    return res.status(500).json({ error: err.message || "Unable to complete registration." });
+    console.error('Signup Crash Error:', err);
+    return res.status(500).json({ error: 'Unable to complete registration.' });
   }
 };
 
-
-
-
-// 2. VERIFY 6-DIGIT OTP
-
-export const verifyOtp = async (req, res) => {
-  const { email, token } = req.body;
-
-  if (!email || !token) {
-    return res.status(400).json({ error: "Email and OTP token are required." });
+// 1b. RESEND SIGNUP VERIFICATION OTP (no password required)
+export const resendOtp = async (req, res) => {
+  const emailCheck = validateAndNormalizeEmail(req.body?.email);
+  if (!emailCheck.valid) {
+    return res.status(400).json({ error: emailCheck.error });
   }
 
+  const normalizedEmail = emailCheck.email;
+
   try {
-    // Query OTP record
-    const { data: record, error: otpErr } = await supabase
-      .from('codelens_otps')
-      .select('*')
-      .eq('email', email.trim().toLowerCase())
-      .maybeSingle();
-
-    if (otpErr) return handleDbError(otpErr, res);
-
-    if (!record) {
-      return res.status(400).json({ error: "No active verification code was generated for this email." });
-    }
-
-    // Verify token & expiration
-    if (record.otp !== token.trim()) {
-      return res.status(400).json({ error: "Incorrect verification code. Please check your inbox and try again." });
-    }
-
-    if (new Date() > new Date(record.expires_at)) {
-      return res.status(400).json({ error: "Verification code has expired. Please request a new one." });
-    }
-
-    // Clean up used OTP
-    await supabase.from('codelens_otps').delete().eq('email', email.trim().toLowerCase());
-
-    // Verify user profile
-    const { data: user, error: userErr } = await supabase
+    const { data: existingUser, error: userErr } = await supabase
       .from('codelens_users')
-      .update({ is_verified: true })
-      .eq('email', email.trim().toLowerCase())
-      .select()
-      .single();
+      .select('id, password_hash, is_verified')
+      .eq('email', normalizedEmail)
+      .maybeSingle();
 
     if (userErr) return handleDbError(userErr, res);
 
-    // Sign jwt session token
-    const jwtToken = jwt.sign({ id: user.id, email: user.email }, JWT_SECRET, { expiresIn: '7d' });
+    if (existingUser && existingUser.is_verified) {
+      return res.status(400).json({ error: 'This account is already verified. Please sign in.' });
+    }
 
-    return res.status(200).json({
-      message: "Email verified successfully!",
-      token: jwtToken,
-      user: { id: user.id, email: user.email }
+    const { data: existingOtp, error: existingOtpErr } = await supabase
+      .from('codelens_otps')
+      .select('pending_password_hash, purpose')
+      .eq('email', normalizedEmail)
+      .maybeSingle();
+
+    if (existingOtpErr) return handleDbError(existingOtpErr, res);
+
+    const pendingPasswordHash =
+      (existingOtp?.purpose === 'signup' ? existingOtp.pending_password_hash : null) ||
+      existingUser?.password_hash ||
+      null;
+
+    if (!pendingPasswordHash) {
+      return res.status(400).json({ error: 'No pending registration found for this email. Please sign up first.' });
+    }
+
+    const otp = generateNumericOtp();
+    const otpHash = hashOtp(otp);
+    const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
+
+    await supabase.from('codelens_otps').delete().eq('email', normalizedEmail);
+
+    const { error: otpErr } = await supabase.from('codelens_otps').insert([
+      {
+        email: normalizedEmail,
+        otp: null,
+        otp_hash: otpHash,
+        pending_password_hash: pendingPasswordHash,
+        expires_at: expiresAt,
+        purpose: 'signup',
+        attempts: 0,
+      },
+    ]);
+
+    if (otpErr) return handleDbError(otpErr, res);
+
+    const emailResult = await dispatchBrevoEmail({
+      toEmail: normalizedEmail,
+      subject: 'Your CodeLens AI Verification OTP',
+      otp,
+      htmlContent: buildOtpEmailHtml({
+        introText: 'Here is your new CodeLens AI verification code.',
+        detailText: 'Enter the 6-digit confirmation code below to verify your account:',
+        otp,
+        footerText: 'This verification code will expire in 10 minutes. If you did not trigger this request, please disregard this email.',
+      }),
     });
 
+    if (!emailResult.ok) {
+      return res.status(502).json({ error: "We couldn't send the email, please try again shortly" });
+    }
+
+    return res.status(200).json({
+      message: 'Fresh 6-digit OTP code dispatched to your inbox!',
+    });
   } catch (err) {
-    console.error("Verify OTP Crash Error:", err);
-    return res.status(500).json({ error: err.message || "Unable to verify registration code." });
+    console.error('Resend OTP Crash Error:', err);
+    return res.status(500).json({ error: 'Unable to resend verification code.' });
   }
 };
 
-// 3. SECURE PASSWORDS SIGN IN
-export const login = async (req, res) => {
-  const { email, password } = req.body;
+// 2. VERIFY 6-DIGIT SIGNUP OTP
+export const verifyOtp = async (req, res) => {
+  const emailCheck = validateAndNormalizeEmail(req.body?.email);
+  const token = req.body?.token;
 
-  if (!email || !password) {
-    return res.status(400).json({ error: "Email and password are required." });
+  if (!emailCheck.valid || !token || typeof token !== 'string' || !token.trim()) {
+    return res.status(400).json({ error: 'Valid email and OTP token are required.' });
   }
+
+  const normalizedEmail = emailCheck.email;
+
+  try {
+    const verification = await verifyOtpRecord({
+      email: normalizedEmail,
+      code: token,
+      expectedPurpose: 'signup',
+    });
+
+    if (!verification.ok) {
+      if (verification.dbError) return handleDbError(verification.dbError, res);
+      return res.status(verification.status).json({ error: verification.error });
+    }
+
+    const pendingHash = verification.record.pending_password_hash;
+
+    const { data: existingUser, error: lookupErr } = await supabase
+      .from('codelens_users')
+      .select('id, email, password_hash, token_version')
+      .eq('email', normalizedEmail)
+      .maybeSingle();
+
+    if (lookupErr) return handleDbError(lookupErr, res);
+
+    let user;
+    if (existingUser) {
+      const { data: updatedUser, error: updateErr } = await supabase
+        .from('codelens_users')
+        .update({
+          password_hash: pendingHash || existingUser.password_hash,
+          is_verified: true,
+        })
+        .eq('id', existingUser.id)
+        .select('id, email, token_version')
+        .single();
+
+      if (updateErr) return handleDbError(updateErr, res);
+      user = updatedUser;
+    } else {
+      if (!pendingHash) {
+        return res.status(400).json({ error: 'Registration session incomplete. Please sign up again.' });
+      }
+      const { data: newUser, error: insertErr } = await supabase
+        .from('codelens_users')
+        .insert([
+          {
+            email: normalizedEmail,
+            password_hash: pendingHash,
+            is_verified: true,
+            token_version: 0,
+          },
+        ])
+        .select('id, email, token_version')
+        .single();
+
+      if (insertErr) return handleDbError(insertErr, res);
+      user = newUser;
+    }
+
+    const jwtToken = signSessionToken(user);
+
+    return res.status(200).json({
+      message: 'Email verified successfully!',
+      token: jwtToken,
+      user: { id: user.id, email: user.email },
+    });
+  } catch (err) {
+    console.error('Verify OTP Crash Error:', err);
+    return res.status(500).json({ error: 'Unable to verify registration code.' });
+  }
+};
+
+// 3. SECURE PASSWORD SIGN IN
+export const login = async (req, res) => {
+  const emailCheck = validateAndNormalizeEmail(req.body?.email);
+  const password = req.body?.password;
+
+  if (!emailCheck.valid || !password || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Email and password are required.' });
+  }
+
+  const normalizedEmail = emailCheck.email;
 
   try {
     const { data: user, error: userErr } = await supabase
       .from('codelens_users')
-      .select('*')
-      .eq('email', email.trim().toLowerCase())
+      .select('id, email, password_hash, is_verified, token_version')
+      .eq('email', normalizedEmail)
       .maybeSingle();
 
     if (userErr) return handleDbError(userErr, res);
 
     if (!user) {
-      return res.status(401).json({ error: "Invalid email or password credentials." });
+      return res.status(401).json({ error: 'Invalid email or password credentials.' });
+    }
+
+    const isMatch = await bcrypt.compare(password, user.password_hash);
+    if (!isMatch) {
+      return res.status(401).json({ error: 'Invalid email or password credentials.' });
     }
 
     if (!user.is_verified) {
-      return res.status(403).json({ error: "Email unconfirmed", requiresConfirm: true });
+      return res.status(403).json({ error: 'Email unconfirmed', requiresConfirm: true });
     }
 
-    // Compare passwords
-    const isMatch = await bcrypt.compare(password, user.password_hash);
-    if (!isMatch) {
-      return res.status(401).json({ error: "Invalid email or password credentials." });
-    }
-
-    // Sign session token
-    const jwtToken = jwt.sign({ id: user.id, email: user.email }, JWT_SECRET, { expiresIn: '7d' });
+    const jwtToken = signSessionToken(user);
 
     return res.status(200).json({
-      message: "Authorized successfully!",
+      message: 'Authorized successfully!',
       token: jwtToken,
-      user: { id: user.id, email: user.email }
+      user: { id: user.id, email: user.email },
     });
-
   } catch (err) {
-    console.error("Login Crash Error:", err);
-    return res.status(500).json({ error: err.message || "Unable to complete session authorization." });
+    console.error('Login Crash Error:', err);
+    return res.status(500).json({ error: 'Unable to complete session authorization.' });
   }
 };
 
 // 4. VERIFY ACTIVE JWT STATE (client page sync)
 export const me = async (req, res) => {
   try {
-    const user = verifyBearerToken(req.headers.authorization);
-    return res.status(200).json({ user });
+    const user = await verifySessionWithDb(req.headers.authorization);
+    return res.status(200).json({ user: { id: user.id, email: user.email } });
   } catch (err) {
-    return res.status(401).json({ error: err.message || "Invalid or expired session token." });
+    return res.status(err.statusCode || 401).json({ error: err.message || 'Invalid or expired session token.' });
+  }
+};
+
+// 4b. SIGN OUT EVERYWHERE (increment token_version to revoke all active JWTs)
+export const logoutAll = async (req, res) => {
+  try {
+    const { data: user, error: fetchErr } = await supabase
+      .from('codelens_users')
+      .select('token_version')
+      .eq('id', req.user.id)
+      .single();
+
+    if (fetchErr || !user) {
+      return handleDbError(fetchErr || new Error('User not found'), res);
+    }
+
+    const nextVersion = (user.token_version ?? 0) + 1;
+    const { error: updateErr } = await supabase
+      .from('codelens_users')
+      .update({ token_version: nextVersion })
+      .eq('id', req.user.id);
+
+    if (updateErr) return handleDbError(updateErr, res);
+
+    return res.status(200).json({ message: 'Signed out of all active sessions.' });
+  } catch (err) {
+    console.error('Logout All Crash Error:', err);
+    return res.status(500).json({ error: 'Unable to revoke sessions.' });
   }
 };
 
 // 5. FORGOT PASSWORD - INITIATE RESET OTP
 export const forgotPassword = async (req, res) => {
-  const { email } = req.body;
-
-  if (!email || !email.trim()) {
-    return res.status(400).json({ error: "Email address is required." });
+  const emailCheck = validateAndNormalizeEmail(req.body?.email);
+  if (!emailCheck.valid) {
+    return res.status(400).json({ error: emailCheck.error });
   }
 
-  const normalizedEmail = email.trim().toLowerCase();
-  const genericMsg = "If this email is registered, a 6-digit password reset OTP has been dispatched to your inbox.";
+  const normalizedEmail = emailCheck.email;
+  const genericMsg = 'If this email is registered, a 6-digit password reset OTP has been dispatched to your inbox.';
 
   try {
-    // Lookup user record silently
     const { data: user, error: userErr } = await supabase
       .from('codelens_users')
-      .select('*')
+      .select('id')
       .eq('email', normalizedEmail)
       .maybeSingle();
 
     if (userErr) {
-      console.error("Forgot Password User Lookup DB Error:", userErr);
+      console.error('Forgot Password User Lookup DB Error:', userErr);
     }
 
-    // Only dispatch OTP if user exists in database
     if (user) {
-      // Generate 6-Digit random numeric OTP
-      const otp = Math.floor(100000 + Math.random() * 900000).toString();
-      const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15-minute expiration
+      const otp = generateNumericOtp();
+      const otpHash = hashOtp(otp);
+      const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
 
-      // Clean up any existing active OTP for this email
       await supabase.from('codelens_otps').delete().eq('email', normalizedEmail);
 
-      // Insert fresh OTP record with purpose 'password_reset'
-      const { error: otpErr } = await supabase
-        .from('codelens_otps')
-        .insert([{
+      const { error: otpErr } = await supabase.from('codelens_otps').insert([
+        {
           email: normalizedEmail,
-          otp,
-          expires_at: expiresAt.toISOString(),
+          otp: null,
+          otp_hash: otpHash,
+          pending_password_hash: null,
+          expires_at: expiresAt,
           purpose: 'password_reset',
-          attempts: 0
-        }]);
+          attempts: 0,
+        },
+      ]);
 
       if (otpErr) {
-        console.error("Forgot Password OTP DB Insert Error:", otpErr);
+        console.error('Forgot Password OTP DB Insert Error:', otpErr);
       } else {
-        // Dispatch Brevo REST API email using exact same configuration/fallback
-        try {
-          const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-              'api-key': (process.env.BREVO_API_KEY || '').trim()
-            },
-            body: JSON.stringify({
-              sender: { name: 'CodeLens AI', email: process.env.BREVO_FROM_EMAIL },
-              to: [{ email: normalizedEmail }],
-              subject: '🔐 CodeLens AI Password Reset OTP',
-              htmlContent: `
-                <div style="font-family: Arial, sans-serif; background-color: #080c14; color: #f8fafc; padding: 40px; border-radius: 12px; max-width: 600px; margin: 0 auto; border: 1px solid #1e293b;">
-                  <h2 style="color: #00f5c4; text-align: center; text-transform: uppercase; letter-spacing: 2px;">CodeLens AI</h2>
-                  <hr style="border-color: #1e293b; margin: 20px 0;" />
-                  <p style="font-size: 15px; line-height: 1.6; color: #94a3b8;">A password reset request was initiated for your CodeLens AI account.</p>
-                  <p style="font-size: 15px; line-height: 1.6; color: #94a3b8;">Enter the 6-digit confirmation code below to proceed with resetting your password:</p>
-                  
-                  <div style="text-align: center; margin: 30px 0;">
-                    <span style="font-family: monospace; font-size: 36px; font-weight: 800; letter-spacing: 8px; color: #00f5c4; background-color: #0c1524; border: 1px solid #00f5c4; padding: 15px 30px; border-radius: 8px; box-shadow: 0 0 15px rgba(0, 245, 196, 0.15);">${otp}</span>
-                  </div>
+        const emailResult = await dispatchBrevoEmail({
+          toEmail: normalizedEmail,
+          subject: 'CodeLens AI Password Reset OTP',
+          otp,
+          htmlContent: buildOtpEmailHtml({
+            introText: 'A password reset request was initiated for your CodeLens AI account.',
+            detailText: 'Enter the 6-digit confirmation code below to proceed with resetting your password:',
+            otp,
+            footerText: 'This code will expire in 10 minutes. If you did not request a password reset, please ignore this email.',
+          }),
+        });
 
-                  <p style="font-size: 12px; color: #64748b; text-align: center; margin-top: 30px;">This code will expire in 15 minutes. If you did not request a password reset, please ignore this email.</p>
-                </div>
-              `
-            })
-          });
-
-          if (!brevoRes.ok) {
-            const errBody = await brevoRes.json().catch(() => ({}));
-            console.error('❌ Brevo Email Error:', brevoRes.status, errBody);
-            if (brevoRes.status === 403 || (errBody.message && errBody.message.includes('not yet activated'))) {
-              console.warn(`⚠️ [PENDING ACTIVATION FALLBACK] Brevo account pending activation. Your password reset OTP code for ${normalizedEmail} is: [ ${otp} ]`);
-            }
-          }
-        } catch (emailErr) {
-          console.error("Forgot Password Email Send Error:", emailErr);
+        if (!emailResult.ok) {
+          return res.status(502).json({ error: "We couldn't send the email, please try again shortly" });
         }
       }
     }
 
-    // Always return generic success message to prevent user enumeration
     return res.status(200).json({ message: genericMsg });
-
   } catch (err) {
-    console.error("Forgot Password Crash Error:", err);
+    console.error('Forgot Password Crash Error:', err);
     return res.status(200).json({ message: genericMsg });
   }
 };
 
 // 6. VERIFY PASSWORD RESET OTP
 export const verifyResetOtp = async (req, res) => {
-  const { email, otp } = req.body;
+  const emailCheck = validateAndNormalizeEmail(req.body?.email);
+  const otp = req.body?.otp;
 
-  if (!email || !otp) {
-    return res.status(400).json({ error: "Email address and OTP code are required." });
+  if (!emailCheck.valid || !otp || typeof otp !== 'string' || !otp.trim()) {
+    return res.status(400).json({ error: 'Email address and OTP code are required.' });
   }
 
-  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedEmail = emailCheck.email;
 
   try {
-    // Query OTP record
-    const { data: record, error: otpErr } = await supabase
-      .from('codelens_otps')
-      .select('*')
-      .eq('email', normalizedEmail)
-      .maybeSingle();
+    const verification = await verifyOtpRecord({
+      email: normalizedEmail,
+      code: otp,
+      expectedPurpose: 'password_reset',
+    });
 
-    if (otpErr) return handleDbError(otpErr, res);
-
-    if (!record || record.purpose !== 'password_reset') {
-      return res.status(400).json({ error: "No active password reset request was found for this email." });
+    if (!verification.ok) {
+      if (verification.dbError) return handleDbError(verification.dbError, res);
+      return res.status(verification.status).json({ error: verification.error });
     }
 
-    // Lock out after 5 failed attempts
-    const currentAttempts = (record.attempts || 0);
-    if (currentAttempts >= 5) {
-      await supabase.from('codelens_otps').delete().eq('email', normalizedEmail);
-      return res.status(400).json({ error: "Too many failed attempts. Please request a new password reset code." });
-    }
-
-    // Check expiration
-    if (new Date() > new Date(record.expires_at)) {
-      await supabase.from('codelens_otps').delete().eq('email', normalizedEmail);
-      return res.status(400).json({ error: "Password reset code has expired. Please request a new one." });
-    }
-
-    // Check OTP code match
-    if (record.otp !== otp.trim()) {
-      const newAttempts = currentAttempts + 1;
-      await supabase
-        .from('codelens_otps')
-        .update({ attempts: newAttempts })
-        .eq('id', record.id);
-
-      if (newAttempts >= 5) {
-        await supabase.from('codelens_otps').delete().eq('email', normalizedEmail);
-        return res.status(400).json({ error: "Too many failed attempts. Please request a new password reset code." });
-      }
-
-      return res.status(400).json({ error: `Incorrect verification code. (${5 - newAttempts} attempts remaining)` });
-    }
-
-    // Clean up single-use OTP record
-    await supabase.from('codelens_otps').delete().eq('email', normalizedEmail);
-
-    // Query user profile
     const { data: user, error: userErr } = await supabase
       .from('codelens_users')
-      .select('id, email')
+      .select('id, email, token_version')
       .eq('email', normalizedEmail)
       .single();
 
     if (userErr || !user) {
-      return res.status(400).json({ error: "Associated account could not be found." });
+      return res.status(400).json({ error: 'Associated account could not be found.' });
     }
 
-    // Issue short-lived single-purpose reset token (10 minutes)
     const resetToken = jwt.sign(
-      { id: user.id, email: user.email, purpose: "password_reset" },
+      {
+        id: user.id,
+        email: user.email,
+        purpose: 'password_reset',
+        token_version: user.token_version ?? 0,
+      },
       JWT_SECRET,
       { expiresIn: '10m' }
     );
 
     return res.status(200).json({
-      message: "OTP verified successfully!",
-      resetToken
+      message: 'OTP verified successfully!',
+      resetToken,
     });
-
   } catch (err) {
-    console.error("Verify Reset OTP Crash Error:", err);
-    return res.status(500).json({ error: err.message || "Unable to verify reset code." });
+    console.error('Verify Reset OTP Crash Error:', err);
+    return res.status(500).json({ error: 'Unable to verify reset code.' });
   }
 };
 
-// 7. RESET PASSWORD
+// 7. RESET PASSWORD (single-use resetToken via token_version bump)
 export const resetPassword = async (req, res) => {
-  const { resetToken, newPassword, confirmPassword } = req.body;
+  const { resetToken, newPassword, confirmPassword } = req.body || {};
 
   if (!resetToken || !newPassword || !confirmPassword) {
-    return res.status(400).json({ error: "Reset token, new password, and confirmation password are required." });
+    return res.status(400).json({ error: 'Reset token, new password, and confirmation password are required.' });
   }
 
   if (newPassword !== confirmPassword) {
-    return res.status(400).json({ error: "New password and confirmation password do not match." });
+    return res.status(400).json({ error: 'New password and confirmation password do not match.' });
   }
 
-  if (newPassword.length < 6) {
-    return res.status(400).json({ error: "Password must be at least 6 characters long." });
+  const passwordCheck = validatePassword(newPassword);
+  if (!passwordCheck.valid) {
+    return res.status(400).json({ error: passwordCheck.error });
   }
 
-  // Verify reset token signature, expiration, and purpose claim
   let decoded;
   try {
     decoded = jwt.verify(resetToken, JWT_SECRET);
-  } catch (err) {
-    return res.status(400).json({ error: "Invalid or expired password reset session. Please request a new OTP code." });
+  } catch {
+    return res.status(400).json({ error: 'Invalid or expired password reset session. Please request a new OTP code.' });
   }
 
-  if (decoded.purpose !== 'password_reset') {
-    return res.status(400).json({ error: "Unauthorized token purpose." });
+  if (decoded.purpose !== 'password_reset' || typeof decoded.token_version !== 'number' || !decoded.id) {
+    return res.status(400).json({ error: 'Unauthorized token purpose.' });
   }
 
   try {
-    // Hash new password using identical salt rounds (10) as signup
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(newPassword, salt);
-
-    // Update user password_hash and mark account verified
-    const { error: updateErr } = await supabase
+    const { data: user, error: fetchErr } = await supabase
       .from('codelens_users')
-      .update({ password_hash: passwordHash, is_verified: true })
-      .eq('email', decoded.email.trim().toLowerCase());
+      .select('id, token_version')
+      .eq('id', decoded.id)
+      .maybeSingle();
+
+    if (fetchErr) return handleDbError(fetchErr, res);
+
+    if (!user || (user.token_version ?? 0) !== decoded.token_version) {
+      return res.status(400).json({ error: 'This password reset link has already been used or expired. Please request a new OTP.' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    const currentVersion = user.token_version ?? 0;
+    const nextVersion = currentVersion + 1;
+
+    // Atomic single-use update: do NOT blindly modify is_verified
+    const { data: updatedRows, error: updateErr } = await supabase
+      .from('codelens_users')
+      .update({ password_hash: passwordHash, token_version: nextVersion })
+      .eq('id', user.id)
+      .eq('token_version', currentVersion)
+      .select('id');
 
     if (updateErr) return handleDbError(updateErr, res);
 
-    return res.status(200).json({
-      message: "Password reset successfully! You may now sign in with your new password."
-    });
+    if (!updatedRows || updatedRows.length === 0) {
+      return res.status(400).json({ error: 'This password reset link has already been used. Please request a new OTP.' });
+    }
 
+    return res.status(200).json({
+      message: 'Password reset successfully! You may now sign in with your new password.',
+    });
   } catch (err) {
-    console.error("Reset Password Crash Error:", err);
-    return res.status(500).json({ error: err.message || "Unable to update password." });
+    console.error('Reset Password Crash Error:', err);
+    return res.status(500).json({ error: 'Unable to update password.' });
   }
 };

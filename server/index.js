@@ -45,7 +45,8 @@ app.use(cors({
     }
     return callback(new Error('CORS not allowed for: ' + origin), false);
   },
-  credentials: true
+  credentials: true,
+  exposedHeaders: ['Retry-After']
 }));
 
 // Setup JSON body parsing with explicit 100kb payload limit
@@ -77,18 +78,6 @@ app.use((err, req, res, next) => {
       : err.message || 'Internal Server Error'
   });
 });
-
-// Startup diagnostic for Brevo API key configuration
-if (process.env.BREVO_API_KEY) {
-  const key = process.env.BREVO_API_KEY;
-  const looksValid = (key.startsWith('xsmtpsib-') || key.startsWith('xkeysib-')) && key.length > 20 && key === key.trim();
-  console.log(
-    `📨 BREVO_API_KEY loaded: prefix="${key.slice(0, 9)}..." length=${key.length} hasWhitespace=${key !== key.trim()} looksValid=${looksValid}`
-  );
-} else {
-  console.error('❌ BREVO_API_KEY is not set at all.');
-}
-
 
 // Start listening
 app.listen(PORT, () => {
