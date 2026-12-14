@@ -61,10 +61,13 @@ const LANGUAGE_PILLS = [
   { name: 'JavaScript', ext: 'js', color: 'text-green-400 bg-green-400/15 border-green-400/30' }
 ];
 
+const MAX_ANALYZE_CHARS = Number.parseInt(import.meta.env.VITE_MAX_ANALYZE_CHARS, 10) || 15000;
+
 export default function CodeEditor({ onAnalyze, loading, activeLine }) {
   const { currentAnalysis, setCurrentAnalysis, user, getApiUrl } = useApp();
   const navigate = useNavigate();
   const [code, setCode] = useState('');
+  const isOverLimit = code.length > MAX_ANALYZE_CHARS;
   const [theme, setTheme] = useState(() => localStorage.getItem('codelens_editor_theme') || 'tokyo-night');
   const [copied, setCopied] = useState(false);
   const [dragActive, setDragActive] = useState(false);
@@ -85,6 +88,10 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
 
   const handleConvertCode = async (targetLang) => {
     if (!code.trim()) return;
+    if (isOverLimit) {
+      showToast(`Code exceeds ${MAX_ANALYZE_CHARS.toLocaleString()} chars. Split it before converting.`);
+      return;
+    }
     setConverting(true);
     showToast(`Converting code to ${targetLang}...`);
     try {
@@ -213,6 +220,10 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
+        if (isOverLimit) {
+          showToast(`Code exceeds ${MAX_ANALYZE_CHARS.toLocaleString()} chars. Please split it first.`);
+          return;
+        }
         if (code.trim() && !loading) {
           onAnalyze(code, activeLang);
         }
@@ -466,7 +477,21 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
           })}
         </div>
 
-        {/* Primary Run Action Button */}
+        {/* Character counter & Primary Run Action Button */}
+        <div className="flex items-center gap-3 flex-wrap justify-end">
+          <span
+            className={`text-[10px] font-mono font-semibold ${
+              isOverLimit
+                ? 'text-accentRed'
+                : code.length > MAX_ANALYZE_CHARS * 0.85
+                ? 'text-accentYellow'
+                : 'text-mutedMain'
+            }`}
+          >
+            {code.length.toLocaleString()} / {MAX_ANALYZE_CHARS.toLocaleString()} chars
+            {isOverLimit ? ' (limit exceeded — split code)' : ''}
+          </span>
+
         {currentAnalysis ? (
           <button
             onClick={() => {
@@ -489,9 +514,13 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
                 setTimeout(() => navigate('/auth?mode=login'), 1200);
                 return;
               }
+              if (isOverLimit) {
+                showToast(`Code exceeds ${MAX_ANALYZE_CHARS.toLocaleString()} chars. Please split it.`);
+                return;
+              }
               onAnalyze(code, activeLang);
             }}
-            disabled={loading || !code.trim()}
+            disabled={loading || !code.trim() || isOverLimit}
             className="px-6 py-2 rounded-xl bg-gradient-to-r from-accentCyan to-accentPurple text-background font-heading text-xs font-black uppercase tracking-widest hover:scale-102 hover:shadow-[0_0_20px_rgba(0,245,196,0.25)] active:scale-98 transition-all disabled:opacity-40 disabled:hover:scale-100 disabled:hover:shadow-none cursor-pointer flex items-center justify-center gap-2"
           >
             {loading ? (
@@ -507,6 +536,7 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
             )}
           </button>
         )}
+        </div>
       </div>
 
       {/* Floating Micro-Toast Notification */}

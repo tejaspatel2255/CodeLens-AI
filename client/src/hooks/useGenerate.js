@@ -31,7 +31,11 @@ export const useGenerate = () => {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || 'An unexpected server error occurred.');
+        let msg = errorData.error || 'An unexpected server error occurred.';
+        if (errorData.code === 'RATE_LIMITED' && errorData.retryAfter) {
+          msg = `${msg} (Retry in ~${errorData.retryAfter}s)`;
+        }
+        throw new Error(msg);
       }
 
       const data = await response.json();

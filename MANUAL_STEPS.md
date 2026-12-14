@@ -108,4 +108,17 @@ END $$;
 ### 2. Vercel CSP Host Check
 - `client/vercel.json` pins `connect-src` to `https://codelens-ai-n7t1.onrender.com` (matching your `VITE_API_URL`), `https://api.github.com`, and `https://raw.githubusercontent.com`. If your backend URL ever changes, update `connect-src` in `client/vercel.json` to match `VITE_API_URL`.
 
+---
+
+## Phase 4 — AI Pipeline Reliability & Validation
+
+### 1. Optional AI Environment Variables (Render / Root `.env`)
+- **`OPENROUTER_API_KEY`** / **`OPENROUTER_MODEL`**: Enables automatic fallback when Groq returns `429`, `5xx`, timeout, or invalid/truncated JSON (defaults to `meta-llama/llama-3.3-70b-instruct`).
+- **`GROQ_GENERATE_REVIEW`**: Defaults to `false` (single-pass generation). Set to `true` only if you want the second code-review pass (note: if review fails, the validated draft is still returned with `reviewed: false`).
+- **Input Budgets**: Optionally override `MAX_ANALYZE_CHARS` (`15000`), `MAX_ASK_CODE_CHARS` (`15000`), `MAX_ASK_QUESTION_CHARS` (`2000`), `MAX_CONVERT_CHARS` (`15000`), `MAX_GENERATE_CHARS` (`20000`). If you raise `MAX_ANALYZE_CHARS` on the server, also set `VITE_MAX_ANALYZE_CHARS` in `client/.env` / Vercel to match.
+
+### 2. Host Request Timeout Note
+- `/api/generate` enforces a **60-second** total request deadline (`GENERATION_TIMEOUT_MS = 60000`) and `/api/analyze` enforces **45 seconds**. Ensure your host proxy/platform timeout (e.g., Render / reverse proxy) is at least **60 seconds** so valid requests are not cut off mid-flight.
+
+
 

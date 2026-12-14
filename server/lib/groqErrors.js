@@ -1,33 +1,15 @@
 /**
- * Turn Groq HTTP error bodies into actionable messages for the UI.
+ * Turn provider HTTP error statuses into safe, user-friendly messages without leaking raw provider bodies.
  */
-export function formatGroqApiError(status, rawBody) {
-  let payload;
-  try {
-    payload = JSON.parse(rawBody);
-  } catch {
-    return `Groq API returned HTTP ${status}. Check your GROQ_API_KEY in the project root .env file.`;
+export function formatGroqApiError(status) {
+  if (status === 401 || status === 403) {
+    return 'AI service authentication failed. Please try again later.';
   }
-
-  const code = payload?.error?.code;
-  const message = payload?.error?.message;
-
-  if (status === 401 || code === 'expired_api_key' || code === 'invalid_api_key') {
-    return [
-      'Your Groq API key is invalid or has expired.',
-      'Create a new key at https://console.groq.com/keys',
-      'Update GROQ_API_KEY in the root .env file, then restart the server (npm run dev).',
-    ].join(' ');
-  }
-
   if (status === 429) {
-    const retryHint = message?.includes('retry')
-      ? message
-      : 'Groq free-tier limits apply per minute. Wait 30–60 seconds, avoid rapid clicks, then try again.';
-    return retryHint;
+    return 'AI service is currently busy. Please wait 30–60 seconds and try again.';
   }
-
-  return message
-    ? `Groq API error: ${message}`
-    : `Groq API returned HTTP ${status}.`;
+  if (status >= 500) {
+    return 'AI service is temporarily unavailable. Please try again shortly.';
+  }
+  return 'Unable to process AI request right now. Please try again.';
 }

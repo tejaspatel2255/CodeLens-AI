@@ -50,8 +50,14 @@ export default function ChatAssistant({ codeContext }) {
         })
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to get answer');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        let msg = data.error || 'Failed to get answer';
+        if (data.code === 'RATE_LIMITED' && data.retryAfter) {
+          msg = `${msg} (Retry in ~${data.retryAfter}s)`;
+        }
+        throw new Error(msg);
+      }
 
       setMessages((prev) => [...prev, { sender: 'assistant', text: data.reply }]);
     } catch (err) {

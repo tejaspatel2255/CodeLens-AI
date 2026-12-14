@@ -55,13 +55,15 @@ function createLimitHandler(actionLabel) {
   };
 }
 
-function buildLimiter({ prefix, windowMs, max, keyGenerator, skip, actionLabel }) {
+function buildLimiter({ prefix, windowMs, max, keyGenerator, skip, skipFailedRequests = false, requestWasSuccessful, actionLabel }) {
   return rateLimit({
     windowMs,
     max,
     store: getStore(prefix),
     keyGenerator,
     skip,
+    skipFailedRequests,
+    requestWasSuccessful,
     validate: { default: false },
     standardHeaders: true,
     legacyHeaders: false,
@@ -78,6 +80,7 @@ export const aiLimiter = buildLimiter({
 });
 
 // 1b. Authenticated Per-User AI Rate Limiter: configurable via AI_USER_RATE_LIMIT_MAX (default 40/hour)
+// 5xx/502 invalid AI responses do not burn the user's quota.
 const parsedUserAiMax = parseInt(process.env.AI_USER_RATE_LIMIT_MAX, 10);
 const userAiMax = Number.isFinite(parsedUserAiMax) && parsedUserAiMax > 0 ? parsedUserAiMax : 40;
 
@@ -86,6 +89,8 @@ export const userAiLimiter = buildLimiter({
   windowMs: 60 * 60 * 1000,
   max: userAiMax,
   skip: (req) => !req.user?.id,
+  skipFailedRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode < 500,
   keyGenerator: (req) => req.user?.id || req.ip,
   actionLabel: 'AI requests for your account',
 });
