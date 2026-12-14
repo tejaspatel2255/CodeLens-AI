@@ -42,17 +42,18 @@ export const useAnalyze = () => {
 
       const data = await response.json();
       
-      // Inject original_code into the response since server returns parsed JSON from Groq,
-      // and having original_code is useful for editor restores
+      // Inject original_code and normalize persistence/ownership flags
       const enrichedData = {
         original_code: code,
-        ...data
+        saved: data.saved !== false && Boolean(data.id),
+        isPublic: false,
+        ...data,
       };
 
       setCurrentAnalysis(enrichedData);
-      
-      // Refresh the session history
-      if (sessionId) {
+
+      // Refresh the session history only when persisted
+      if (sessionId && enrichedData.saved) {
         fetchHistory(sessionId);
       }
       

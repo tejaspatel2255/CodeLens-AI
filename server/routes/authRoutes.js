@@ -9,6 +9,7 @@ import {
   forgotPassword,
   verifyResetOtp,
   resetPassword,
+  deleteAccount,
 } from '../controllers/authController.js';
 import { requireAuth } from '../middleware/auth.js';
 import {
@@ -28,6 +29,7 @@ router.post('/verify-otp', verifyOtpLimiter, verifyOtp);
 router.post('/login', loginLimiter, login);
 router.get('/me', me);
 router.post('/logout-all', requireAuth, logoutAll);
+router.delete('/account', requireAuth, deleteAccount);
 
 // Password Reset Flow Endpoints
 router.post('/forgot-password', resendForgotLimiter, forgotPassword);

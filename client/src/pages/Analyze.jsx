@@ -41,6 +41,7 @@ export default function Analyze() {
     currentAnalysis,
     setCurrentAnalysis,
     fetchAnalysisById,
+    shareAnalysis,
     sidebarOpen,
     setSidebarOpen
   } = useApp();
@@ -48,6 +49,9 @@ export default function Analyze() {
   const { loading, error, analyze, setError } = useAnalyze();
   const [searchParams, setSearchParams] = useSearchParams();
   const [copiedLink, setCopiedLink] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [isSharedView, setIsSharedView] = useState(false);
+  const [sharedError, setSharedError] = useState(null);
   const [queryLoading, setQueryLoading] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [hoveredStepLine, setHoveredStepLine] = useState(null);
@@ -230,18 +234,25 @@ export default function Analyze() {
     if (sharedId) {
       const loadSharedAnalysis = async () => {
         setQueryLoading(true);
+        setSharedError(null);
         setError(null);
         try {
           const sharedData = await fetchAnalysisById(sharedId);
           setCurrentAnalysis(sharedData);
-          showToast("Shared analysis loaded successfully!");
+          setIsSharedView(true);
+          showToast("Shared analysis loaded!");
         } catch (err) {
-          setError("Failed to load shared analysis. It may have been deleted or the link is invalid.");
+          setCurrentAnalysis(null);
+          setIsSharedView(true);
+          setSharedError(err.message || "This shared analysis was not found or is private.");
         } finally {
           setQueryLoading(false);
         }
       };
       loadSharedAnalysis();
+    } else {
+      setIsSharedView(false);
+      setSharedError(null);
     }
   }, [searchParams]);
 
@@ -316,25 +327,64 @@ export default function Analyze() {
   // 5. Ingest and trigger analysis execution
   const handleAnalyze = async (code, language) => {
     try {
-      await analyze(code, language);
-      showToast("Analysis complete! Traces generated.");
+      setIsSharedView(false);
+      setSharedError(null);
+      const result = await analyze(code, language);
+      if (result && result.saved === false) {
+        showToast("Result not saved, sharing unavailable.");
+      } else {
+        showToast("Analysis complete! Traces generated.");
+      }
     } catch (err) {
       // Handled by hook state error
     }
   };
 
-  // 6. Generate sharing links
-  const handleShare = () => {
-    if (!currentAnalysis || !currentAnalysis.id) {
-      showToast("Cannot share. This analysis has not been saved in the database yet.");
+  // 6. Toggle sharing (with confirmation before making public) and copy link only when public
+  const handleShareToggle = async (desiredPublic) => {
+    if (!currentAnalysis || !currentAnalysis.id || currentAnalysis.saved === false || currentAnalysis.isSample) {
+      showToast("Result not saved, sharing unavailable.");
       return;
     }
 
+    if (desiredPublic && !window.confirm("Anyone with the link can view this code. Make this analysis public?")) {
+      return;
+    }
+
+    setShareBusy(true);
+    try {
+      const res = await shareAnalysis(currentAnalysis.id, desiredPublic);
+      if (res.isPublic) {
+        const shareUrl = `${window.location.origin}${res.shareUrl || `/analyze?id=${currentAnalysis.id}`}`;
+        navigator.clipboard?.writeText(shareUrl).catch(() => {});
+        setCopiedLink(true);
+        showToast("Analysis is now public and share link copied!");
+        setTimeout(() => setCopiedLink(false), 2000);
+      } else {
+        setCopiedLink(false);
+        showToast("Analysis is now private.");
+      }
+    } catch (err) {
+      showToast(err.message || "Unable to update sharing settings.");
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const handleCopyShareUrl = () => {
+    if (!currentAnalysis?.id || !currentAnalysis?.isPublic) return;
     const shareUrl = `${window.location.origin}/analyze?id=${currentAnalysis.id}`;
-    navigator.clipboard.writeText(shareUrl);
+    navigator.clipboard?.writeText(shareUrl).catch(() => {});
     setCopiedLink(true);
     showToast("Share link copied to clipboard!");
     setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const handleAnalyzeOwnCode = () => {
+    setIsSharedView(false);
+    setSharedError(null);
+    setCurrentAnalysis(null);
+    setSearchParams({});
   };
 
   // 7. Dynamic Call-Stack Frame Evaluator
@@ -508,15 +558,40 @@ export default function Analyze() {
                 </div>
               </div>
             )}
-            {currentAnalysis && currentAnalysis.id && (
-              <button
-                onClick={handleShare}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-accentCyan/20 bg-accentCyan/5 hover:border-accentCyan/40 hover:bg-accentCyan/10 text-xs font-semibold text-accentCyan uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(0,245,196,0.05)] cursor-pointer"
-                title="Copy share link"
-              >
-                {copiedLink ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-                <span>{copiedLink ? 'Copied' : 'Share'}</span>
-              </button>
+            {currentAnalysis && !isSharedView && !currentAnalysis.isSample && (
+              <div className="flex items-center gap-2">
+                {currentAnalysis.isPublic ? (
+                  <>
+                    <button
+                      onClick={handleCopyShareUrl}
+                      disabled={!currentAnalysis.id || currentAnalysis.saved === false}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-400 uppercase tracking-widest transition-all cursor-pointer disabled:opacity-40"
+                      title="Copy public share link"
+                    >
+                      {copiedLink ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+                      <span>{copiedLink ? 'Copied' : 'Copy Share Link'}</span>
+                    </button>
+                    <button
+                      onClick={() => handleShareToggle(false)}
+                      disabled={shareBusy}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-surface hover:border-accentRed/40 hover:text-accentRed text-xs font-semibold text-mutedMain uppercase tracking-wider transition-all cursor-pointer disabled:opacity-40"
+                      title="Make this analysis private again"
+                    >
+                      <span>Unshare</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => handleShareToggle(true)}
+                    disabled={shareBusy || !currentAnalysis.id || currentAnalysis.saved === false}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-accentCyan/20 bg-accentCyan/5 hover:border-accentCyan/40 hover:bg-accentCyan/10 text-xs font-semibold text-accentCyan uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(0,245,196,0.05)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    title={!currentAnalysis.id || currentAnalysis.saved === false ? "Result not saved, sharing unavailable" : "Share public link"}
+                  >
+                    <Share2 className="h-4 w-4" />
+                    <span>{shareBusy ? 'Sharing...' : 'Share'}</span>
+                  </button>
+                )}
+              </div>
             )}
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -528,6 +603,48 @@ export default function Analyze() {
           </div>
 
         </div>
+
+        {/* Shared View Read-Only Banner */}
+        {isSharedView && !sharedError && currentAnalysis && (
+          <div className="mb-6 rounded-xl border border-accentPurple/40 bg-accentPurple/10 p-4 text-xs sm:text-sm text-textMain flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm animate-fade-in">
+            <div className="flex items-center gap-2.5">
+              <Share2 className="h-4 w-4 text-accentPurple shrink-0" />
+              <span>
+                <strong className="text-accentPurple uppercase tracking-wider">Shared analysis</strong> — Read-only view (not saved to your history).
+              </span>
+            </div>
+            <button
+              onClick={handleAnalyzeOwnCode}
+              className="px-4 py-2 rounded-xl bg-accentCyan text-background font-heading text-xs font-black uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+            >
+              Analyze your own code
+            </button>
+          </div>
+        )}
+
+        {/* Shared Analysis Not Found / Private Banner */}
+        {isSharedView && sharedError && (
+          <div className="mb-6 rounded-xl border border-accentRed/30 bg-accentRed/5 p-6 text-sm text-accentRed flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm animate-fade-in">
+            <div>
+              <p className="font-bold">Shared analysis unavailable</p>
+              <p className="text-xs text-textMain/80 mt-1">{sharedError}</p>
+            </div>
+            <button
+              onClick={handleAnalyzeOwnCode}
+              className="px-4 py-2 rounded-xl bg-accentCyan text-background font-heading text-xs font-black uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+            >
+              Analyze your own code
+            </button>
+          </div>
+        )}
+
+        {/* Unsaved Warning Banner */}
+        {currentAnalysis && currentAnalysis.saved === false && !isSharedView && (
+          <div className="mb-6 rounded-xl border border-accentYellow/40 bg-accentYellow/10 p-3.5 text-xs text-accentYellow flex items-center gap-2.5 shadow-sm">
+            <span className="font-bold">⚠️ Result not saved, sharing unavailable.</span>
+            <span className="text-textMain/80">Your analysis is shown below, but could not be saved to history.</span>
+          </div>
+        )}
 
         {/* Global Error Banner */}
         {error && (

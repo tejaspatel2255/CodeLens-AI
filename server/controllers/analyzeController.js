@@ -56,6 +56,35 @@ function sendLlmError(res, err, fallbackMsg) {
   return res.status(500).json({ error: fallbackMsg, code: 'AI_UNAVAILABLE' });
 }
 
+/**
+ * Persists an analysis row to Supabase with one automatic retry on failure.
+ */
+export async function persistAnalysisWithRetry(dbClient, row, requestId = 'analyze') {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const { data: dbData, error: dbError } = await dbClient
+        .from('code_analyses')
+        .insert([row])
+        .select('id');
+
+      if (!dbError && dbData && dbData.length > 0) {
+        return dbData[0];
+      }
+
+      console.error(
+        `[Analyze:${requestId}] Supabase DB Insert Error (attempt ${attempt}/2):`,
+        dbError?.message || 'Empty response'
+      );
+    } catch (dbEx) {
+      console.error(
+        `[Analyze:${requestId}] Supabase DB Insert Exception (attempt ${attempt}/2):`,
+        dbEx?.message
+      );
+    }
+  }
+  return null;
+}
+
 export const analyzeCode = async (req, res) => {
   const { code, sessionId, language, makePublic } = req.body || {};
   const maxAnalyzeChars = getEnvInt('MAX_ANALYZE_CHARS', 15000);
@@ -130,39 +159,33 @@ export const analyzeCode = async (req, res) => {
       requestId,
     });
 
-    // Save to Supabase (report persistence status without failing the response)
-    let savedRow = null;
-    try {
-      const { data: dbData, error: dbError } = await supabase
-        .from('code_analyses')
-        .insert([
-          {
-            user_session: effectiveSessionId,
-            language: validatedResult.language || 'Plain Text',
-            original_code: code,
-            summary: validatedResult.summary || '',
-            steps: validatedResult.steps || [],
-            bugs: validatedResult.bugs || [],
-            optimizations: validatedResult.optimizations || [],
-            concepts: validatedResult.concepts || [],
-            flow: validatedResult.flow || '',
-            is_public: Boolean(makePublic),
-          },
-        ])
-        .select('id');
+    // Save to Supabase with 1 retry; report persistence status without failing the response
+    const savedRow = await persistAnalysisWithRetry(
+      supabase,
+      {
+        user_session: effectiveSessionId,
+        language: validatedResult.language || 'Plain Text',
+        original_code: code,
+        summary: validatedResult.summary || '',
+        steps: validatedResult.steps || [],
+        bugs: validatedResult.bugs || [],
+        optimizations: validatedResult.optimizations || [],
+        concepts: validatedResult.concepts || [],
+        flow: validatedResult.flow || '',
+        complexity: validatedResult.complexity || null,
+        test_cases: validatedResult.testCases || [],
+        audit_scorecard: validatedResult.auditScorecard || null,
+        is_public: Boolean(makePublic),
+      },
+      requestId
+    );
 
-      if (dbError) {
-        console.error(`[Analyze:${requestId}] Supabase DB Insert Error:`, dbError.message);
-      } else if (dbData && dbData.length > 0) {
-        savedRow = dbData[0];
-      }
-    } catch (dbEx) {
-      console.error(`[Analyze:${requestId}] Supabase DB Insert Exception:`, dbEx?.message);
-    }
+    const saved = Boolean(savedRow);
+    res.setHeader('X-Analysis-Saved', saved ? 'true' : 'false');
 
     return res.status(200).json({
       id: savedRow ? savedRow.id : null,
-      saved: Boolean(savedRow),
+      saved,
       ...validatedResult,
     });
   } catch (error) {

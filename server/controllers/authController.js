@@ -682,3 +682,53 @@ export const resetPassword = async (req, res) => {
     return res.status(500).json({ error: 'Unable to update password.' });
   }
 };
+
+// 8. DELETE ACCOUNT & USER DATA (requires authenticated user + password confirmation)
+export const deleteAccount = async (req, res) => {
+  const { password } = req.body || {};
+
+  if (!password || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Current password is required to delete your account.' });
+  }
+
+  try {
+    const { data: user, error: fetchErr } = await supabase
+      .from('codelens_users')
+      .select('id, email, password_hash')
+      .eq('id', req.user.id)
+      .maybeSingle();
+
+    if (fetchErr) return handleDbError(fetchErr, res);
+    if (!user) {
+      return res.status(404).json({ error: 'Account not found.' });
+    }
+
+    const isMatch = await bcrypt.compare(password, user.password_hash);
+    if (!isMatch) {
+      return res.status(401).json({ error: 'Incorrect password. Account was not deleted.' });
+    }
+
+    const { error: analysesErr } = await supabase
+      .from('code_analyses')
+      .delete()
+      .eq('user_session', user.id);
+    if (analysesErr) return handleDbError(analysesErr, res);
+
+    const { error: otpErr } = await supabase
+      .from('codelens_otps')
+      .delete()
+      .eq('email', user.email);
+    if (otpErr) return handleDbError(otpErr, res);
+
+    const { error: userDelErr } = await supabase
+      .from('codelens_users')
+      .delete()
+      .eq('id', user.id);
+    if (userDelErr) return handleDbError(userDelErr, res);
+
+    return res.status(200).json({ message: 'Your account and saved analyses have been permanently deleted.' });
+  } catch (err) {
+    console.error('Delete Account Crash Error:', err);
+    return res.status(500).json({ error: 'Unable to delete account.' });
+  }
+};

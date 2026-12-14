@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS public.code_analyses (
     optimizations JSONB,
     concepts JSONB,
     flow TEXT,
+    complexity JSONB,
+    test_cases JSONB,
+    audit_scorecard JSONB,
     is_public BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT now()
 );

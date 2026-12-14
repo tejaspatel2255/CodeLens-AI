@@ -20,10 +20,14 @@ import {
 import { useApp } from '../context/AppContext';
 
 export default function Navbar() {
-  const { sidebarOpen, setSidebarOpen, user, logout } = useApp();
+  const { sidebarOpen, setSidebarOpen, user, logout, deleteAccount } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState(null);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const dropdownRef = useRef(null);
   const location = useLocation();
@@ -45,6 +49,33 @@ export default function Navbar() {
     setUserDropdownOpen(false);
     setMobileMenuOpen(false);
     navigate('/');
+  };
+
+  const handleOpenDeleteModal = () => {
+    setUserDropdownOpen(false);
+    setMobileMenuOpen(false);
+    setDeletePassword('');
+    setDeleteError(null);
+    setDeleteModalOpen(true);
+  };
+
+  const handleConfirmDeleteAccount = async (e) => {
+    e.preventDefault();
+    if (!deletePassword) {
+      setDeleteError('Please enter your current password.');
+      return;
+    }
+    setDeletingAccount(true);
+    setDeleteError(null);
+    try {
+      await deleteAccount(deletePassword);
+      setDeleteModalOpen(false);
+      navigate('/');
+    } catch (err) {
+      setDeleteError(err.message || 'Unable to delete account.');
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   const handleCopyEmail = () => {
@@ -245,6 +276,12 @@ export default function Navbar() {
                           <LogOut className="h-3.5 w-3.5" />
                           <span>Sign Out Everywhere</span>
                         </button>
+                        <button
+                          onClick={handleOpenDeleteModal}
+                          className="w-full py-1.5 px-3 rounded-xl text-accentRed/80 hover:text-accentRed hover:bg-accentRed/10 font-heading text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer text-center"
+                        >
+                          Delete my account
+                        </button>
                       </div>
                     </motion.div>
                   )}
@@ -332,6 +369,12 @@ export default function Navbar() {
                 <LogOut className="h-3 w-3" />
                 <span>Sign Out Everywhere</span>
               </button>
+              <button
+                onClick={handleOpenDeleteModal}
+                className="w-full py-1.5 rounded-xl text-accentRed/80 hover:text-accentRed hover:bg-accentRed/10 font-heading text-[10px] font-bold uppercase tracking-wider text-center cursor-pointer"
+              >
+                Delete my account
+              </button>
             </div>
           ) : (
             <div className="pt-1">
@@ -344,6 +387,52 @@ export default function Navbar() {
               </Link>
             </div>
           )}
+        </div>
+      )}
+      {/* Delete Account Password Confirmation Modal */}
+      {deleteModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm px-4">
+          <form
+            onSubmit={handleConfirmDeleteAccount}
+            className="w-full max-w-md rounded-2xl border border-accentRed/40 bg-surface p-6 shadow-2xl space-y-4 text-left"
+          >
+            <h3 className="font-heading text-base font-black uppercase tracking-wider text-accentRed">
+              Delete Account &amp; Data
+            </h3>
+            <p className="text-xs text-mutedMain leading-relaxed">
+              This permanently deletes your CodeLens account, OTP records, and all saved code analyses. Enter your current password to confirm.
+            </p>
+            {deleteError && (
+              <div className="rounded-xl border border-accentRed/30 bg-accentRed/10 p-3 text-xs text-accentRed">
+                {deleteError}
+              </div>
+            )}
+            <input
+              type="password"
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              placeholder="Enter current password"
+              className="w-full px-4 py-2.5 rounded-xl border border-border bg-background text-xs text-textMain outline-none focus:border-accentRed"
+              required
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteModalOpen(false)}
+                disabled={deletingAccount}
+                className="px-4 py-2 rounded-xl border border-border text-xs font-bold text-mutedMain hover:text-textMain cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={deletingAccount}
+                className="px-4 py-2 rounded-xl bg-accentRed text-white font-heading text-xs font-black uppercase tracking-wider hover:opacity-90 cursor-pointer disabled:opacity-50"
+              >
+                {deletingAccount ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </nav>

@@ -120,5 +120,47 @@ END $$;
 ### 2. Host Request Timeout Note
 - `/api/generate` enforces a **60-second** total request deadline (`GENERATION_TIMEOUT_MS = 60000`) and `/api/analyze` enforces **45 seconds**. Ensure your host proxy/platform timeout (e.g., Render / reverse proxy) is at least **60 seconds** so valid requests are not cut off mid-flight.
 
+---
+
+## Phase 5 — Sharing, History and Data Lifecycle
+
+### 1. Run History Detail Migration in Supabase SQL Editor
+Open **Supabase Dashboard → SQL Editor → New query**, paste the contents of `server/db/migrations/003_history.sql`, and click **Run**:
+
+```sql
+ALTER TABLE IF EXISTS public.code_analyses
+  ADD COLUMN IF NOT EXISTS complexity JSONB;
+
+ALTER TABLE IF EXISTS public.code_analyses
+  ADD COLUMN IF NOT EXISTS test_cases JSONB;
+
+ALTER TABLE IF EXISTS public.code_analyses
+  ADD COLUMN IF NOT EXISTS audit_scorecard JSONB;
+```
+
+### 2. Schedule 30-Day Guest Data Purge
+Choose **either** Supabase `pg_cron` or a Render Cron Job to delete guest `code_analyses` rows older than 30 days:
+
+- **Option A — Render Cron Job**:
+  - Command: `node server/scripts/purge-guest-data.mjs`
+  - Schedule: `0 3 * * *` (daily at 03:00 UTC)
+  - Environment variables: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
+
+- **Option B — Supabase `pg_cron`** (run in SQL Editor if `pg_cron` extension is enabled):
+  ```sql
+  SELECT cron.schedule(
+    'purge-old-guest-analyses',
+    '0 3 * * *',
+    $$
+    DELETE FROM public.code_analyses a
+    WHERE a.created_at < now() - interval '30 days'
+      AND NOT EXISTS (
+        SELECT 1 FROM public.codelens_users u WHERE u.id::text = a.user_session
+      );
+    $$
+  );
+  ```
+
+
 
 

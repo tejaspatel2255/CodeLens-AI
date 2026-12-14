@@ -223,7 +223,7 @@ export default function Auth({ initialMode }) {
       }
 
       setSuccess("Logged in successfully! Redirecting...");
-      authenticateUser(resData.token, resData.user);
+      await authenticateUser(resData.token, resData.user);
       setTimeout(() => navigate('/analyze'), 1000);
     } catch (err) {
       console.error("Login Error:", err);

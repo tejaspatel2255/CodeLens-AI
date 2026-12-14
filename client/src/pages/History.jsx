@@ -1,73 +1,99 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { Calendar, Filter, Terminal, ChevronRight, Inbox, RefreshCw } from 'lucide-react';
+import { SAMPLE_ANALYSES } from '../lib/sampleAnalyses';
+import { Calendar, Filter, Terminal, ChevronRight, Inbox, RefreshCw, Share2, Lock, Loader2 } from 'lucide-react';
 
 export default function History() {
-  const { 
+  const {
     user,
-    history, 
-    historyLoading, 
-    historyError, 
-    fetchHistory, 
-    setCurrentAnalysis, 
-    sessionId 
+    history,
+    historyHasMore,
+    historyLoading,
+    historyLoadingMore,
+    historyError,
+    fetchHistory,
+    loadMoreHistory,
+    fetchAnalysisById,
+    shareAnalysis,
+    setCurrentAnalysis,
+    sessionId,
   } = useApp();
-  
+
   const navigate = useNavigate();
   const [selectedLanguage, setSelectedLanguage] = useState('All');
   const [filteredHistory, setFilteredHistory] = useState([]);
+  const [openingId, setOpeningId] = useState(null);
+  const [sharingId, setSharingId] = useState(null);
+  const [actionMsg, setActionMsg] = useState(null);
 
-  // 1. Load History on Mount
   useEffect(() => {
     if (sessionId) {
       fetchHistory(sessionId);
     }
   }, [sessionId]);
 
-  // 2. Compute Unique Languages present in history for dynamic dropdown selection
-  const uniqueLanguages = ['All', ...new Set(history.map(item => item.language).filter(Boolean))];
+  const uniqueLanguages = ['All', ...new Set(history.map((item) => item.language || 'Plain Text'))];
 
-  // 3. Filter History based on dropdown selection
   useEffect(() => {
     if (selectedLanguage === 'All') {
       setFilteredHistory(history);
     } else {
-      setFilteredHistory(history.filter(item => item.language === selectedLanguage));
+      setFilteredHistory(history.filter((item) => (item.language || 'Plain Text') === selectedLanguage));
     }
   }, [selectedLanguage, history]);
 
-  // 4. Navigate and Load detailed analysis
-  const handleViewAnalysis = (item) => {
-    const formattedItem = {
-      id: item.id,
-      language: item.language,
-      summary: item.summary,
-      steps: typeof item.steps === 'string' ? JSON.parse(item.steps) : item.steps,
-      bugs: typeof item.bugs === 'string' ? JSON.parse(item.bugs) : item.bugs,
-      optimizations: typeof item.optimizations === 'string' ? JSON.parse(item.optimizations) : item.optimizations,
-      concepts: typeof item.concepts === 'string' ? JSON.parse(item.concepts) : item.concepts,
-      flow: item.flow,
-      original_code: item.original_code,
-      created_at: item.created_at
-    };
-
-    setCurrentAnalysis(formattedItem);
-    navigate('/analyze');
+  const handleViewAnalysis = async (item) => {
+    setOpeningId(item.id);
+    setActionMsg(null);
+    try {
+      const fullItem = item.isSample ? item : await fetchAnalysisById(item.id);
+      setCurrentAnalysis(fullItem);
+      navigate('/analyze');
+    } catch (err) {
+      setActionMsg(err.message || 'Unable to load full analysis details.');
+    } finally {
+      setOpeningId(null);
+    }
   };
 
-  // Human date format helper (e.g. May 17, 2026)
+  const handleShareToggle = async (e, item) => {
+    e.stopPropagation();
+    const desiredPublic = !item.is_public;
+    if (
+      desiredPublic &&
+      !window.confirm('Anyone with the link can view this code. Make this analysis public?')
+    ) {
+      return;
+    }
+
+    setSharingId(item.id);
+    setActionMsg(null);
+    try {
+      const res = await shareAnalysis(item.id, desiredPublic);
+      if (res.isPublic) {
+        const shareUrl = `${window.location.origin}${res.shareUrl || `/analyze?id=${item.id}`}`;
+        navigator.clipboard?.writeText(shareUrl).catch(() => {});
+        setActionMsg('Analysis made public and share link copied to clipboard!');
+      } else {
+        setActionMsg('Analysis is now private.');
+      }
+    } catch (err) {
+      setActionMsg(err.message || 'Unable to update sharing status.');
+    } finally {
+      setSharingId(null);
+    }
+  };
+
   const formatDate = (dateStr) => {
     if (!dateStr) return '';
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', {
+    return new Date(dateStr).toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
-      year: 'numeric'
+      year: 'numeric',
     });
   };
 
-  // Loading skeleton layout card template
   const SkeletonGridCard = () => (
     <div className="glass-card rounded-2xl p-6 border border-border/40 bg-surface2/30 animate-pulse space-y-4 text-left">
       <div className="flex justify-between items-center">
@@ -85,15 +111,14 @@ export default function History() {
     </div>
   );
 
+  const showGuestSamples = !user && !historyLoading && history.length === 0;
+
   return (
     <div className="relative min-h-[calc(100vh-4rem)] w-full py-12 bg-background text-left">
-      {/* Background glow graphics */}
       <div className="absolute h-96 w-96 rounded-full bg-accentCyan/2 blur-[120px] top-20 left-10 pointer-events-none" />
       <div className="absolute h-96 w-96 rounded-full bg-accentPurple/2 blur-[120px] bottom-10 right-10 pointer-events-none" />
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        
-        {/* Page Header and Controls Row */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10 border-b border-border/40 pb-8">
           <div>
             <h1 className="font-heading text-xl sm:text-2xl lg:text-3xl font-black uppercase tracking-wide flex items-center gap-2">
@@ -104,7 +129,6 @@ export default function History() {
             </p>
           </div>
 
-          {/* Filtering Dropdown Control */}
           {history.length > 0 && (
             <div className="flex items-center gap-3">
               <span className="text-xs font-bold uppercase tracking-wider text-accentCyan flex items-center gap-1.5">
@@ -126,12 +150,11 @@ export default function History() {
                   <ChevronRight className="h-3.5 w-3.5 rotate-90" />
                 </div>
               </div>
-              
-              {/* Refresh trigger */}
+
               <button
                 onClick={() => fetchHistory(sessionId)}
                 disabled={historyLoading}
-                className="p-2 rounded-xl border border-border bg-surface hover:bg-surface2 text-mutedMain hover:text-textMain transition-all disabled:opacity-35"
+                className="p-2 rounded-xl border border-border bg-surface hover:bg-surface2 text-mutedMain hover:text-textMain transition-all disabled:opacity-35 cursor-pointer"
                 title="Refresh logs"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${historyLoading ? 'animate-spin' : ''}`} />
@@ -140,84 +163,167 @@ export default function History() {
           )}
         </div>
 
-        {/* Global Fetch Error Message */}
         {historyError && (
           <div className="mb-6 rounded-xl border border-accentRed/30 bg-accentRed/5 p-4 text-sm text-accentRed shadow-sm">
             <span className="font-bold">⚠️ Warning:</span> {historyError}
           </div>
         )}
 
-        {/* Grid Reports Container */}
+        {actionMsg && (
+          <div className="mb-6 rounded-xl border border-accentCyan/30 bg-accentCyan/5 p-4 text-xs font-semibold text-accentCyan shadow-sm">
+            {actionMsg}
+          </div>
+        )}
+
         {historyLoading ? (
-          // Skeletons Loader
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             <SkeletonGridCard />
             <SkeletonGridCard />
             <SkeletonGridCard />
           </div>
         ) : filteredHistory.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredHistory.map((item) => (
-              <div
-                key={item.id}
-                className="glass-card rounded-2xl p-6 border border-border/80 bg-surface flex flex-col justify-between transition-all duration-300 group hover:border-accentCyan/30 relative overflow-hidden shadow-md"
-              >
-                {/* Visual Accent Corner Glow */}
-                <div className="absolute -top-10 -right-10 h-20 w-20 rounded-full bg-accentCyan/2 blur-lg group-hover:bg-accentCyan/5 transition-all" />
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredHistory.map((item) => (
+                <div
+                  key={item.id}
+                  className="glass-card rounded-2xl p-6 border border-border/80 bg-surface flex flex-col justify-between transition-all duration-300 group hover:border-accentCyan/30 relative overflow-hidden shadow-md"
+                >
+                  <div className="absolute -top-10 -right-10 h-20 w-20 rounded-full bg-accentCyan/2 blur-lg group-hover:bg-accentCyan/5 transition-all" />
 
-                <div>
-                  {/* Top language badge and timestamp */}
-                  <div className="flex justify-between items-center mb-4">
-                    <span className="px-2.5 py-0.5 rounded-md border border-accentCyan/30 bg-accentCyan/10 text-[9px] uppercase font-code font-bold tracking-widest text-accentCyan">
-                      {item.language || 'Plain Text'}
-                    </span>
-                    <span className="text-[10px] text-textMain/70 flex items-center gap-1 font-semibold">
-                      <Calendar className="h-3 w-3 text-accentCyan/80" />
-                      {formatDate(item.created_at)}
-                    </span>
+                  <div>
+                    <div className="flex justify-between items-center mb-4">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2.5 py-0.5 rounded-md border border-accentCyan/30 bg-accentCyan/10 text-[9px] uppercase font-code font-bold tracking-widest text-accentCyan">
+                          {item.language || 'Plain Text'}
+                        </span>
+                        {item.is_public && (
+                          <span className="px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-[9px] uppercase font-mono font-bold text-emerald-400">
+                            Public
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-textMain/70 flex items-center gap-1 font-semibold">
+                        <Calendar className="h-3 w-3 text-accentCyan/80" />
+                        {formatDate(item.created_at)}
+                      </span>
+                    </div>
+
+                    <h3 className="font-heading text-xs uppercase font-extrabold tracking-wider text-accentCyan/90 mb-2 text-left">
+                      Explanation Summary
+                    </h3>
+                    <p className="text-sm text-textMain leading-relaxed font-body line-clamp-3 text-left">
+                      {item.summary || 'No summary generated'}
+                    </p>
                   </div>
 
-                  {/* Summary content */}
-                  <h3 className="font-heading text-xs uppercase font-extrabold tracking-wider text-accentCyan/90 mb-2 text-left">
-                    Explanation Summary
-                  </h3>
-                  <p className="text-sm text-textMain leading-relaxed font-body line-clamp-3 text-left">
-                    {item.summary || (item.original_code ? item.original_code.substring(0, 100) + '...' : 'No summary generated')}
-                  </p>
-                </div>
+                  <div className="pt-4 mt-6 border-t border-border/40 flex justify-between items-center gap-2">
+                    <button
+                      onClick={(e) => handleShareToggle(e, item)}
+                      disabled={sharingId === item.id}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[10px] font-heading font-bold uppercase tracking-wider transition-all cursor-pointer disabled:opacity-40 ${
+                        item.is_public
+                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400 hover:border-accentRed/40 hover:text-accentRed'
+                          : 'border-border/60 bg-surface2/50 text-mutedMain hover:text-accentCyan hover:border-accentCyan/40'
+                      }`}
+                      title={item.is_public ? 'Make Private (Unshare)' : 'Share Public Link'}
+                    >
+                      {item.is_public ? <Lock className="h-3 w-3" /> : <Share2 className="h-3 w-3" />}
+                      <span>{sharingId === item.id ? 'Updating...' : item.is_public ? 'Unshare' : 'Share'}</span>
+                    </button>
 
-                {/* Card footer details & view button */}
-                <div className="pt-4 mt-6 border-t border-border/40 flex justify-between items-center">
-                  <span className="text-[10px] font-mono text-textMain/60 uppercase font-semibold">
-                    ID: #{item.id.substring(0, 6)}
-                  </span>
-                  
-                  <button
-                    onClick={() => handleViewAnalysis(item)}
-                    className="inline-flex items-center gap-1.5 px-4.5 py-1.5 rounded-lg border border-accentCyan/50 bg-accentCyan/10 hover:border-accentCyan hover:bg-accentCyan text-accentCyan hover:text-background font-heading text-[10px] font-black uppercase tracking-widest transition-all shadow-[0_0_10px_rgba(0,245,196,0.1)] hover:shadow-[0_0_15px_rgba(0,245,196,0.3)] cursor-pointer"
-                  >
-                    <span>View Trace</span>
-                    <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-                  </button>
+                    <button
+                      onClick={() => handleViewAnalysis(item)}
+                      disabled={openingId === item.id}
+                      className="inline-flex items-center gap-1.5 px-4.5 py-1.5 rounded-lg border border-accentCyan/50 bg-accentCyan/10 hover:border-accentCyan hover:bg-accentCyan text-accentCyan hover:text-background font-heading text-[10px] font-black uppercase tracking-widest transition-all shadow-[0_0_10px_rgba(0,245,196,0.1)] hover:shadow-[0_0_15px_rgba(0,245,196,0.3)] cursor-pointer disabled:opacity-50"
+                    >
+                      {openingId === item.id ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <>
+                          <span>View Trace</span>
+                          <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
+              ))}
+            </div>
+
+            {historyHasMore && (
+              <div className="mt-8 flex justify-center">
+                <button
+                  onClick={loadMoreHistory}
+                  disabled={historyLoadingMore}
+                  className="px-6 py-2.5 rounded-xl border border-accentCyan/40 bg-accentCyan/10 hover:bg-accentCyan hover:text-background text-accentCyan font-heading text-xs font-black uppercase tracking-widest transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                >
+                  {historyLoadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{historyLoadingMore ? 'Loading...' : 'Load More'}</span>
+                </button>
               </div>
-            ))}
+            )}
+          </>
+        ) : showGuestSamples ? (
+          <div className="space-y-8">
+            <div className="rounded-xl border border-accentPurple/30 bg-accentPurple/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-heading font-bold uppercase tracking-wider text-accentPurple">
+                  Sample Traces (Local Demo)
+                </p>
+                <p className="text-xs text-mutedMain mt-0.5">
+                  You don't have any saved guest traces yet. Explore these sample traces or run your own analysis.
+                </p>
+              </div>
+              <button
+                onClick={() => navigate('/analyze')}
+                className="px-4 py-2 rounded-xl bg-accentCyan text-background font-heading text-xs font-black uppercase tracking-wider cursor-pointer shrink-0"
+              >
+                Analyze Code
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {SAMPLE_ANALYSES.map((item) => (
+                <div
+                  key={item.id}
+                  className="glass-card rounded-2xl p-6 border border-border/80 bg-surface flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex justify-between items-center mb-3">
+                      <span className="px-2.5 py-0.5 rounded-md border border-accentCyan/30 bg-accentCyan/10 text-[9px] uppercase font-code font-bold tracking-widest text-accentCyan">
+                        {item.language}
+                      </span>
+                      <span className="text-[9px] uppercase font-mono font-bold text-accentPurple bg-accentPurple/10 px-2 py-0.5 rounded">
+                        Sample Demo
+                      </span>
+                    </div>
+                    <p className="text-sm text-textMain leading-relaxed font-body">{item.summary}</p>
+                  </div>
+                  <div className="pt-4 mt-5 border-t border-border/40 flex justify-end">
+                    <button
+                      onClick={() => handleViewAnalysis(item)}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg border border-accentCyan/50 bg-accentCyan/10 hover:bg-accentCyan text-accentCyan hover:text-background font-heading text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer"
+                    >
+                      <span>Open Sample</span>
+                      <ChevronRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ) : !user ? (
-          // Unauthenticated State view
           <div className="glass-card rounded-2xl border border-border p-12 text-center flex flex-col items-center justify-center min-h-[380px] max-w-2xl mx-auto">
             <div className="h-16 w-16 rounded-2xl bg-surface2 border border-border/60 flex items-center justify-center text-mutedMain/40 mb-6 shadow-inner">
               <Terminal className="h-8 w-8 text-accentCyan" />
             </div>
-            
             <h3 className="font-heading text-lg font-extrabold text-textMain/90 uppercase tracking-wide">
               Sign In Required
             </h3>
-            
             <p className="text-sm text-mutedMain mt-2 max-w-sm leading-relaxed font-body">
               Please sign into your CodeLens Cloud account to access your saved execution traces and debugging history.
             </p>
-
             <button
               onClick={() => navigate('/auth?mode=login')}
               className="mt-8 inline-flex items-center justify-center gap-2.5 px-6 py-2.5 rounded-xl font-heading text-xs font-extrabold uppercase tracking-widest text-background bg-accentCyan hover:opacity-90 active:scale-95 transition-all shadow-md cursor-pointer"
@@ -226,32 +332,26 @@ export default function History() {
             </button>
           </div>
         ) : (
-          // Empty State view
           <div className="glass-card rounded-2xl border border-border p-12 text-center flex flex-col items-center justify-center min-h-[380px] max-w-2xl mx-auto">
             <div className="h-16 w-16 rounded-2xl bg-surface2 border border-border/60 flex items-center justify-center text-mutedMain/40 mb-6 shadow-inner">
               <Inbox className="h-8 w-8 text-mutedMain/60" />
             </div>
-            
             <h3 className="font-heading text-lg font-extrabold text-textMain/90 uppercase tracking-wide">
               No History Logs Found
             </h3>
-            
             <p className="text-sm text-mutedMain mt-2 max-w-sm leading-relaxed font-body">
-              {selectedLanguage !== 'All' 
+              {selectedLanguage !== 'All'
                 ? `You don't have any code explanation archives saved under the language "${selectedLanguage}".`
-                : "You haven't run any code analyses yet. Head over to the editor workspace to scan your first code block!"
-              }
+                : "You haven't run any code analyses yet. Head over to the editor workspace to scan your first code block!"}
             </p>
-
             <button
-              onClick={() => selectedLanguage !== 'All' ? setSelectedLanguage('All') : navigate('/analyze')}
+              onClick={() => (selectedLanguage !== 'All' ? setSelectedLanguage('All') : navigate('/analyze'))}
               className="mt-8 inline-flex items-center justify-center gap-2.5 px-6 py-2.5 rounded-xl font-heading text-xs font-extrabold uppercase tracking-widest text-background bg-accentCyan hover:opacity-90 active:scale-95 transition-all shadow-md cursor-pointer"
             >
               <span>{selectedLanguage !== 'All' ? 'Clear Filters' : 'Run First Analysis'}</span>
             </button>
           </div>
         )}
-
       </div>
     </div>
   );
