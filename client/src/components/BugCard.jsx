@@ -6,8 +6,6 @@ import { safeCopy } from '../lib/clipboard';
 
 export default function BugCard({ bugs = [], language, onApplyFix }) {
 
-  const [copiedIndex, setCopiedIndex] = useState(null);
-
   // Trigger confetti if clean code (no bugs), respecting prefers-reduced-motion
   useEffect(() => {
     const prefersReduced =

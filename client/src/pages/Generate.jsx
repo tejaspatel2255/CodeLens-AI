@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useGenerate } from '../hooks/useGenerate';
 import { useApp } from '../context/AppContext';
-import { Code, Terminal, Play, ArrowRight, Lightbulb, Check, Server, FileCode2, Copy } from 'lucide-react';
+import { Code, Terminal, Lightbulb, Check, Server, FileCode2, Copy } from 'lucide-react';
 import LoadingAnimation from '../components/LoadingAnimation';
 import { safeStorage } from '../lib/safeStorage';
 import { safeCopy } from '../lib/clipboard';
@@ -151,6 +150,13 @@ export default function Generate() {
                     <span className="px-3 py-1 rounded-md border border-accentPurple/20 bg-accentPurple/10 text-[10px] uppercase font-code tracking-widest text-accentPurple font-bold">
                       {result.language || language || 'Auto'}
                     </span>
+                  </div>
+
+                  <div
+                    role="note"
+                    className="rounded-xl border border-accentYellow/30 bg-accentYellow/10 px-4 py-2 text-xs text-accentYellow"
+                  >
+                    AI can be wrong; review and test generated code before running or deploying it.
                   </div>
 
                   <div className="rounded-xl bg-background border border-border/50 p-4 overflow-x-auto relative group">

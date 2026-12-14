@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Play, Sparkles, Terminal, Bug, Cpu, Layers, ChevronRight, HelpCircle, ArrowRight, ShieldCheck, Star } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Play, Sparkles, Terminal, Bug, Cpu, Layers, Star } from 'lucide-react';
 
 const containerVariants = {
   hidden: { opacity: 0 },

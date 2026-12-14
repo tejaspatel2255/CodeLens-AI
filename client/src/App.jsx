@@ -5,12 +5,15 @@ import { AppProvider } from './context/AppContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import Navbar from './components/Navbar';
 import HistorySidebar from './components/HistorySidebar';
+import Footer from './components/Footer';
 import Home from './pages/Home';
 
 const Analyze = lazy(() => import('./pages/Analyze'));
 const Generate = lazy(() => import('./pages/Generate'));
 const History = lazy(() => import('./pages/History'));
 const Auth = lazy(() => import('./pages/Auth'));
+const Privacy = lazy(() => import('./pages/Privacy'));
+const Terms = lazy(() => import('./pages/Terms'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 function RouteLoader() {
@@ -39,10 +42,13 @@ export default function App() {
                     <Route path="/history" element={<History />} />
                     <Route path="/auth" element={<Auth />} />
                     <Route path="/forgot-password" element={<Auth initialMode="forgot_email" />} />
+                    <Route path="/privacy" element={<Privacy />} />
+                    <Route path="/terms" element={<Terms />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>
               </main>
+              <Footer />
             </div>
           </Router>
         </ErrorBoundary>

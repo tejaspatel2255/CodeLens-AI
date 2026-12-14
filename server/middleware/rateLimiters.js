@@ -1,6 +1,7 @@
 import { rateLimit } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import { createClient } from 'redis';
+import { logger } from '../lib/logger.js';
 
 let redisClient = null;
 const redisUrl = process.env.REDIS_URL?.trim();
@@ -8,15 +9,21 @@ const redisUrl = process.env.REDIS_URL?.trim();
 if (redisUrl) {
   redisClient = createClient({ url: redisUrl });
   redisClient.on('error', (err) => {
-    console.error('Redis rate-limit client error:', err?.message || 'connection_error');
+    logger.error({ err: err?.message || 'connection_error' }, 'Redis rate-limit client error');
   });
   redisClient.connect().catch((err) => {
-    console.error('Failed to connect Redis rate-limit client:', err?.message || 'connection_error');
+    logger.error({ err: err?.message || 'connection_error' }, 'Failed to connect Redis rate-limit client');
   });
 } else if (process.env.NODE_ENV === 'production') {
-  console.warn(
-    '⚠️ REDIS_URL is not configured; using in-memory rate-limit store. Limits will reset on restart and are not shared across instances.'
+  logger.warn(
+    'REDIS_URL is not configured; using in-memory rate-limit store. Limits will reset on restart and are not shared across instances.'
   );
+}
+
+export async function closeRateLimiters() {
+  if (redisClient && redisClient.isOpen) {
+    await redisClient.quit().catch(() => {});
+  }
 }
 
 function getStore(prefix) {

@@ -164,3 +164,18 @@ Choose **either** Supabase `pg_cron` or a Render Cron Job to delete guest `code_
 
 
 
+
+---
+
+## Phase 7 — DevOps, Quality Gates, Documentation and Trust
+
+### 1. Render Health Check Path
+- In **Render Dashboard → Service → Settings → Health Check Path**, update the path from `/health` to `/ready` (or keep `/health` for liveness and monitor `/ready` externally) so Render verifies both Supabase connectivity and AI key availability before routing traffic.
+- Confirm `NODE_ENV=production` is set in Render Environment (also baked into `server/package.json` `start` script).
+
+### 2. Optional Observability & Legal Contact Env Vars
+- **Render (Backend)**: optionally add `SENTRY_DSN` and `LOG_LEVEL` (`info` by default).
+- **Vercel (Frontend)**: optionally add `VITE_SENTRY_DSN`, `VITE_CONTACT_EMAIL` (shown on `/privacy` and `/terms`), and `VITE_CANONICAL_URL` (`https://code-lens-ai-gray.vercel.app`).
+
+### 3. Review Legal Drafts Before Launch
+- Open `/privacy` and `/terms` after deploying and have legal counsel review the draft notices before removing the draft banner.

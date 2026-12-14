@@ -1,0 +1,61 @@
+services:
+  - type: web
+    name: codelens-ai-server
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: JWT_SECRET
+        sync: false
+      - key: OTP_PEPPER
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GROQ_GENERATE_MODEL
+        value: llama-3.3-70b-versatile
+      - key: GROQ_GENERATE_REVIEW
+        value: "false"
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_FROM_EMAIL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: ALLOW_VERCEL_PREVIEWS
+        value: "false"
+      - key: VERCEL_PROJECT_PREFIX
+        value: code-lens-ai
+      - key: REDIS_URL
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+      - key: AI_USER_RATE_LIMIT_MAX
+        value: "40"
+
+  - type: cron
+    name: codelens-purge-guest-data
+    runtime: node
+    rootDir: server
+    schedule: "0 3 * * *"
+    buildCommand: npm ci
+    startCommand: node scripts/purge-guest-data.mjs
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

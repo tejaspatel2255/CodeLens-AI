@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase.js';
 import { verifySessionWithDb, isValidUuidV4 } from '../middleware/auth.js';
+import { logger } from '../lib/logger.js';
 
 const DEFAULT_HISTORY_LIMIT = 20;
 const MAX_HISTORY_LIMIT = 50;
@@ -103,7 +104,7 @@ export const getHistory = async (req, res) => {
 
     return res.status(200).json({ items, nextCursor, hasMore });
   } catch (error) {
-    console.error('History Controller Error:', error);
+    (req.log || logger).error({ err: error?.message }, 'History Controller Error');
     return res.status(500).json({ error: 'An error occurred while fetching analysis history.' });
   }
 };
@@ -179,7 +180,7 @@ export const getAnalysisById = async (req, res) => {
 
     return res.status(200).json(payload);
   } catch (error) {
-    console.error('Fetch Analysis by ID Error:', error);
+    (req.log || logger).error({ err: error?.message }, 'Fetch Analysis by ID Error');
     return res.status(500).json({ error: 'An error occurred while fetching the analysis.' });
   }
 };
@@ -250,7 +251,7 @@ export const shareAnalysis = async (req, res) => {
       shareUrl: `/analyze?id=${id}`,
     });
   } catch (error) {
-    console.error('Share Analysis Error:', error);
+    (req.log || logger).error({ err: error?.message }, 'Share Analysis Error');
     return res.status(500).json({ error: 'Unable to update sharing settings.' });
   }
 };
@@ -326,7 +327,7 @@ export const deleteAnalysis = async (req, res) => {
 
     return res.status(200).json({ message: 'Analysis history log deleted successfully!' });
   } catch (error) {
-    console.error('Delete Analysis Error:', error);
+    (req.log || logger).error({ err: error?.message }, 'Delete Analysis Error');
     return res.status(500).json({ error: 'An error occurred while deleting the analysis.' });
   }
 };
@@ -366,7 +367,7 @@ export const claimGuestHistory = async (req, res) => {
 
     return res.status(200).json({ claimed: Array.isArray(updated) ? updated.length : 0 });
   } catch (error) {
-    console.error('Claim Guest History Error:', error);
+    (req.log || logger).error({ err: error?.message }, 'Claim Guest History Error');
     return res.status(500).json({ error: 'Unable to migrate guest history.' });
   }
 };

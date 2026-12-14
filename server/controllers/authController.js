@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase.js';
 import { JWT_SECRET } from '../lib/env.js';
 import { verifySessionWithDb } from '../middleware/auth.js';
 import { validateAndNormalizeEmail, validatePassword } from '../lib/passwordPolicy.js';
+import { logger } from '../lib/logger.js';
 
 const BCRYPT_ROUNDS = 12;
 const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
@@ -32,7 +33,7 @@ function verifyOtpHash(candidateOtp, storedHash) {
 
 // Helper: Standard DB table error handler
 const handleDbError = (err, res) => {
-  console.error('Database Auth Error:', err);
+  logger.error({ code: err?.code, err: err?.message }, 'Database Auth Error');
   if (err.code === '42P01') {
     return res.status(500).json({
       error: 'Authentication service is temporarily unavailable. Please try again shortly.',
@@ -44,14 +45,14 @@ const handleDbError = (err, res) => {
 // Helper: Dispatch email via Brevo HTTP REST API
 async function dispatchBrevoEmail({ toEmail, subject, htmlContent, otp }) {
   if (process.env.NODE_ENV === 'development') {
-    console.info(`[DEV ONLY] OTP for ${toEmail}: ${otp}`);
+    logger.info({ toEmail, devOtp: otp }, '[DEV ONLY] Email OTP generated');
   }
 
   const apiKey = (process.env.BREVO_API_KEY || '').trim();
   const fromEmail = (process.env.BREVO_FROM_EMAIL || '').trim();
 
   if (!apiKey || !fromEmail) {
-    console.error('Brevo email configuration is missing.');
+    logger.error('Brevo email configuration is missing.');
     return { ok: false };
   }
 
@@ -72,13 +73,13 @@ async function dispatchBrevoEmail({ toEmail, subject, htmlContent, otp }) {
     });
 
     if (!brevoRes.ok) {
-      console.error('Brevo email delivery failed with status:', brevoRes.status);
+      logger.error({ status: brevoRes.status }, 'Brevo email delivery failed');
       return { ok: false };
     }
 
     return { ok: true };
   } catch (err) {
-    console.error('Brevo email delivery error:', err?.message || 'network_error');
+    logger.error({ err: err?.message || 'network_error' }, 'Brevo email delivery error');
     return { ok: false };
   }
 }
@@ -239,7 +240,7 @@ export const signup = async (req, res) => {
       message: 'Verification OTP dispatched successfully!',
     });
   } catch (err) {
-    console.error('Signup Crash Error:', err);
+    (req.log || logger).error({ err: err?.message }, 'Signup Crash Error');
     return res.status(500).json({ error: 'Unable to complete registration.' });
   }
 };
@@ -323,7 +324,7 @@ export const resendOtp = async (req, res) => {
       message: 'Fresh 6-digit OTP code dispatched to your inbox!',
     });
   } catch (err) {
-    console.error('Resend OTP Crash Error:', err);
+    (req.log || logger).error({ err: err?.message }, 'Resend OTP Crash Error');
     return res.status(500).json({ error: 'Unable to resend verification code.' });
   }
 };
@@ -404,7 +405,7 @@ export const verifyOtp = async (req, res) => {
       user: { id: user.id, email: user.email },
     });
   } catch (err) {
-    console.error('Verify OTP Crash Error:', err);
+    (req.log || logger).error({ err: err?.message }, 'Verify OTP Crash Error');
     return res.status(500).json({ error: 'Unable to verify registration code.' });
   }
 };
@@ -450,7 +451,7 @@ export const login = async (req, res) => {
       user: { id: user.id, email: user.email },
     });
   } catch (err) {
-    console.error('Login Crash Error:', err);
+    (req.log || logger).error({ err: err?.message }, 'Login Crash Error');
     return res.status(500).json({ error: 'Unable to complete session authorization.' });
   }
 };
@@ -488,7 +489,7 @@ export const logoutAll = async (req, res) => {
 
     return res.status(200).json({ message: 'Signed out of all active sessions.' });
   } catch (err) {
-    console.error('Logout All Crash Error:', err);
+    (req.log || logger).error({ err: err?.message }, 'Logout All Crash Error');
     return res.status(500).json({ error: 'Unable to revoke sessions.' });
   }
 };
@@ -511,7 +512,7 @@ export const forgotPassword = async (req, res) => {
       .maybeSingle();
 
     if (userErr) {
-      console.error('Forgot Password User Lookup DB Error:', userErr);
+      (req.log || logger).error({ err: userErr?.message }, 'Forgot Password User Lookup DB Error');
     }
 
     if (user) {
@@ -534,7 +535,7 @@ export const forgotPassword = async (req, res) => {
       ]);
 
       if (otpErr) {
-        console.error('Forgot Password OTP DB Insert Error:', otpErr);
+        (req.log || logger).error({ err: otpErr?.message }, 'Forgot Password OTP DB Insert Error');
       } else {
         const emailResult = await dispatchBrevoEmail({
           toEmail: normalizedEmail,
@@ -556,7 +557,7 @@ export const forgotPassword = async (req, res) => {
 
     return res.status(200).json({ message: genericMsg });
   } catch (err) {
-    console.error('Forgot Password Crash Error:', err);
+    (req.log || logger).error({ err: err?.message }, 'Forgot Password Crash Error');
     return res.status(200).json({ message: genericMsg });
   }
 };
@@ -610,7 +611,7 @@ export const verifyResetOtp = async (req, res) => {
       resetToken,
     });
   } catch (err) {
-    console.error('Verify Reset OTP Crash Error:', err);
+    (req.log || logger).error({ err: err?.message }, 'Verify Reset OTP Crash Error');
     return res.status(500).json({ error: 'Unable to verify reset code.' });
   }
 };
@@ -678,7 +679,7 @@ export const resetPassword = async (req, res) => {
       message: 'Password reset successfully! You may now sign in with your new password.',
     });
   } catch (err) {
-    console.error('Reset Password Crash Error:', err);
+    (req.log || logger).error({ err: err?.message }, 'Reset Password Crash Error');
     return res.status(500).json({ error: 'Unable to update password.' });
   }
 };
@@ -728,7 +729,7 @@ export const deleteAccount = async (req, res) => {
 
     return res.status(200).json({ message: 'Your account and saved analyses have been permanently deleted.' });
   } catch (err) {
-    console.error('Delete Account Crash Error:', err);
+    (req.log || logger).error({ err: err?.message }, 'Delete Account Crash Error');
     return res.status(500).json({ error: 'Unable to delete account.' });
   }
 };

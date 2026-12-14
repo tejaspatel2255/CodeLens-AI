@@ -3,10 +3,7 @@ node_modules/
 /client/node_modules/
 /server/node_modules/
 
-# ─── Lock files (regenerated on install) ─────────────────────────────────────
-package-lock.json
-/client/package-lock.json
-/server/package-lock.json
+# ─── Lock files (committed for reproducible npm ci builds) ───────────────────
 yarn.lock
 pnpm-lock.yaml
 .pnp
@@ -73,3 +70,8 @@ coverage/
 .nyc_output/
 
 
+
+# ─── Test Reports ────────────────────────────────────────────────────────────
+test-results/
+playwright-report/
+blob-report/

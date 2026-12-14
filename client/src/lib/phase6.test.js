@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { safeStorage } from './safeStorage.js';
-import { apiFetch, ApiError } from './api.js';
+import { apiFetch } from './api.js';
 import { parseGithubInput } from '../components/ProjectScannerModal.jsx';
 
 describe('safeStorage', () => {

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { logger } from './logger.js';
 
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
@@ -176,8 +177,9 @@ async function callSingleProviderAttempt({
   if (!response.ok) {
     const rawBody = await response.text().catch(() => '');
     const retryAfterSec = parseRetryAfterSeconds(response);
-    console.error(
-      `[LLM:${requestId}] ${provider} HTTP ${response.status} (model=${model}): ${rawBody.slice(0, 300)}`
+    logger.error(
+      { requestId, provider, status: response.status, model, preview: rawBody.slice(0, 300) },
+      'LLM provider HTTP error'
     );
     const err = new Error(`${provider} HTTP ${response.status}`);
     err.httpStatus = response.status;
@@ -237,7 +239,7 @@ async function executeProviderWithRetries({
 
       // Detect truncation via finish_reason === "length"
       if (result.finishReason === 'length') {
-        console.warn(`[LLM:${requestId}] ${provider} output truncated (finish_reason=length, max_tokens=${currentMaxTokens})`);
+        logger.warn({ requestId, provider, currentMaxTokens }, 'LLM output truncated (finish_reason=length)');
         if (!bumpedForLength && currentMaxTokens < maxModelTokens && deadlineAt - Date.now() > 2500) {
           bumpedForLength = true;
           currentMaxTokens = Math.min(maxModelTokens, Math.max(currentMaxTokens + 2048, Math.floor(currentMaxTokens * 1.5)));
@@ -250,7 +252,7 @@ async function executeProviderWithRetries({
       return { ...result, truncated: false };
     } catch (err) {
       if (err.name === 'AbortError') {
-        console.warn(`[LLM:${requestId}] ${provider} attempt timed out`);
+        logger.warn({ requestId, provider }, 'LLM attempt timed out');
         const timeoutErr = new LlmError('TIMEOUT', 504, 'The AI request timed out. Please try again.');
         timeoutErr.isRetryable = false;
         throw timeoutErr;
@@ -267,7 +269,7 @@ async function executeProviderWithRetries({
 
         // Only wait if we still have room left in the request deadline budget
         if (backoffMs < remAfter - 1500) {
-          console.warn(`[LLM:${requestId}] ${provider} retrying in ${backoffMs}ms (attempt ${attempt + 1}/${MAX_RETRIES})`);
+          logger.warn({ requestId, provider, backoffMs, attempt: attempt + 1, maxRetries: MAX_RETRIES }, 'Retrying LLM attempt');
           await sleep(backoffMs);
           continue;
         }
@@ -284,7 +286,7 @@ async function repairJsonWithModel({ provider, apiKey, model, brokenText, deadli
   const remaining = deadlineAt - Date.now();
   if (remaining < 2000) return null;
 
-  console.warn(`[LLM:${requestId}] Attempting single JSON repair via ${provider}`);
+  logger.warn({ requestId, provider }, 'Attempting single JSON repair');
   try {
     const repairResult = await callSingleProviderAttempt({
       provider,
@@ -308,7 +310,7 @@ async function repairJsonWithModel({ provider, apiKey, model, brokenText, deadli
     });
     return extractJsonFromText(repairResult.content);
   } catch (err) {
-    console.warn(`[LLM:${requestId}] JSON repair call failed: ${err.message}`);
+    logger.warn({ requestId, err: err.message }, 'JSON repair call failed');
     return null;
   }
 }
@@ -369,7 +371,7 @@ export async function callLlmJson({
     }
 
     try {
-      console.info(`[LLM:${requestId}] task=${task} provider=${target.provider} model=${target.model}`);
+      logger.info({ requestId, task, provider: target.provider, model: target.model }, 'Calling LLM provider');
       const res = await executeProviderWithRetries({
         provider: target.provider,
         apiKey: target.apiKey,
@@ -411,7 +413,7 @@ export async function callLlmJson({
         try {
           return validate(parsed);
         } catch (schemaErr) {
-          console.warn(`[LLM:${requestId}] ${target.provider} schema validation failed: ${schemaErr.message}`);
+          logger.warn({ requestId, provider: target.provider, err: schemaErr.message }, 'LLM schema validation failed');
           const repaired = await repairJsonWithModel({
             provider: target.provider,
             apiKey: target.apiKey,
@@ -436,7 +438,10 @@ export async function callLlmJson({
       return parsed;
     } catch (err) {
       lastErr = err;
-      console.warn(`[LLM:${requestId}] ${target.provider} failed (${err.code || err.httpStatus || err.message})`);
+      logger.warn(
+        { requestId, provider: target.provider, reason: err.code || err.httpStatus || err.message },
+        'LLM provider failed'
+      );
       // Continue to fallback provider if available
     }
   }
@@ -479,7 +484,7 @@ export async function callLlmText({
     }
 
     try {
-      console.info(`[LLM:${requestId}] task=${task} provider=${target.provider} model=${target.model}`);
+      logger.info({ requestId, task, provider: target.provider, model: target.model }, 'Calling LLM provider');
       const res = await executeProviderWithRetries({
         provider: target.provider,
         apiKey: target.apiKey,
@@ -496,7 +501,10 @@ export async function callLlmText({
       return res.content.trim();
     } catch (err) {
       lastErr = err;
-      console.warn(`[LLM:${requestId}] ${target.provider} failed (${err.code || err.httpStatus || err.message})`);
+      logger.warn(
+        { requestId, provider: target.provider, reason: err.code || err.httpStatus || err.message },
+        'LLM provider failed'
+      );
     }
   }
 

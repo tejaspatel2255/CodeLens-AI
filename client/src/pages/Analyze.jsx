@@ -18,6 +18,7 @@ import {
   ArrowRight,
   History,
   Terminal,
+  AlertCircle,
 } from 'lucide-react';
 
 export default function Analyze() {
@@ -364,6 +365,14 @@ export default function Analyze() {
             >
               {currentAnalysis ? (
                 <div className="space-y-6">
+                  <div
+                    role="note"
+                    className="rounded-xl border border-accentYellow/30 bg-accentYellow/10 px-4 py-2.5 text-xs text-accentYellow flex items-center gap-2"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>AI can be wrong; review all explanations, complexity notes, and suggested fixes before use.</span>
+                  </div>
+
                   <FlowSummary
                     flow={currentAnalysis.flow}
                     concepts={currentAnalysis.concepts}

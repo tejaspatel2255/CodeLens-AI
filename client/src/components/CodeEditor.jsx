@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FileCode, Clipboard, Copy, Trash2, Check, Sparkles, Terminal, RefreshCw, FolderArchive, Layers, Palette } from 'lucide-react';
+import { FileCode, Clipboard, Copy, Trash2, Check, Sparkles, Terminal, RefreshCw, Palette } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useNavigate } from 'react-router-dom';
 import ProjectScannerModal from './ProjectScannerModal';

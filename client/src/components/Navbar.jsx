@@ -1,14 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Terminal, 
-  History, 
-  Menu, 
-  X, 
-  Sparkles, 
-  User, 
-  LogOut, 
+import {
+  History,
+  Menu,
+  X,
+  LogOut,
   LogIn,
   ChevronDown,
   ShieldCheck,

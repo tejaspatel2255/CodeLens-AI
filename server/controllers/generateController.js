@@ -3,6 +3,7 @@ import generatePrompt from '../prompts/generatePrompt.js';
 import codeReviewPrompt from '../prompts/codeReviewPrompt.js';
 import { callLlmJson, LlmError, DEFAULT_GENERATE_MODEL, DEFAULT_REVIEW_MODEL } from '../lib/llm.js';
 import { validateGenerateResult, validateConvertResult } from '../lib/schemas.js';
+import { logger } from '../lib/logger.js';
 
 const GENERATION_TIMEOUT_MS = 60000;
 
@@ -81,7 +82,7 @@ export const generateCode = async (req, res) => {
     });
   }
 
-  const requestId = crypto.randomUUID().slice(0, 8);
+  const requestId = req.id || crypto.randomUUID().slice(0, 8);
   const startTime = Date.now();
   const safeLanguage =
     typeof language === 'string' && language.trim() ? language.trim().slice(0, 40) : 'Auto-detect';
@@ -145,11 +146,11 @@ export const generateCode = async (req, res) => {
 
       return res.status(200).json({ ...reviewedResult, reviewed: true });
     } catch (reviewErr) {
-      console.warn(`[Generate:${requestId}] Review pass skipped/failed, returning draft: ${reviewErr?.message}`);
+      (req.log || logger).warn({ requestId, err: reviewErr?.message }, 'Generate review pass skipped/failed; returning draft');
       return res.status(200).json({ ...draftResult, reviewed: false });
     }
   } catch (error) {
-    console.error(`[Generate:${requestId}] Error:`, error?.code || error?.message);
+    (req.log || logger).error({ requestId, code: error?.code, err: error?.message }, 'Generate failed');
     return sendLlmError(res, error, 'An error occurred during code generation.');
   }
 };
@@ -200,7 +201,7 @@ export const convertCode = async (req, res) => {
     });
   }
 
-  const requestId = crypto.randomUUID().slice(0, 8);
+  const requestId = req.id || crypto.randomUUID().slice(0, 8);
 
   try {
     const result = await callLlmJson({
@@ -228,7 +229,7 @@ export const convertCode = async (req, res) => {
       targetLanguage: canonicalTarget,
     });
   } catch (err) {
-    console.error(`[Convert:${requestId}] Error:`, err?.code || err?.message);
+    (req.log || logger).error({ requestId, code: err?.code, err: err?.message }, 'Convert failed');
     return sendLlmError(res, err, 'Failed to convert code. Please try again.');
   }
 };

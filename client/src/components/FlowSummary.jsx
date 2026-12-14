@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Network, Zap, Sparkles, Volume2, VolumeX, GraduationCap, Cpu, HardDrive, TrendingUp, Info, ChevronDown } from 'lucide-react';
+import { Network, Zap, Sparkles, Volume2, GraduationCap, Cpu, HardDrive, TrendingUp, Info, ChevronDown } from 'lucide-react';
 import ConceptTags from './ConceptTags';
 
 export default function FlowSummary({ flow, concepts = [], optimizations = [], steps = [], complexity }) {
