@@ -39,6 +39,8 @@ jobs:
       - name: Build client production bundle
         env:
           VITE_API_URL: https://codelens-ai-n7t1.onrender.com
+          VITE_CANONICAL_URL: https://code-lens-ai-gray.vercel.app
+          VITE_CONTACT_EMAIL: ci-build@codelens-ai.org
         run: npm --prefix client run build
 
   security-audit:

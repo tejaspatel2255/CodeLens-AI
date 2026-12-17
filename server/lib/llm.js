@@ -154,7 +154,11 @@ async function callSingleProviderAttempt({
     Authorization: `Bearer ${apiKey}`,
   };
   if (provider === 'openrouter') {
-    headers['HTTP-Referer'] = 'https://code-lens-ai-gray.vercel.app';
+    const firstAllowedOrigin = (process.env.ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((o) => o.trim())
+      .find(Boolean);
+    headers['HTTP-Referer'] = process.env.APP_URL?.trim() || firstAllowedOrigin || 'https://code-lens-ai-gray.vercel.app';
     headers['X-Title'] = 'CodeLens AI';
   }
 

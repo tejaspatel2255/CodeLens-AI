@@ -179,3 +179,18 @@ Choose **either** Supabase `pg_cron` or a Render Cron Job to delete guest `code_
 
 ### 3. Review Legal Drafts Before Launch
 - Open `/privacy` and `/terms` after deploying and have legal counsel review the draft notices before removing the draft banner.
+
+---
+
+## Phase 8 — Canonical URL, Environment-Driven CSP & Contact Details
+
+### 1. Required Vercel Environment Variables
+In **Vercel → `code-lens-ai` → Settings → Environment Variables** (enable for **both Production and Preview**):
+- `VITE_API_URL` = `https://codelens-ai-n7t1.onrender.com`
+- `VITE_CANONICAL_URL` = `https://code-lens-ai-gray.vercel.app`
+- `VITE_CONTACT_EMAIL` = `tejaspatel220505@gmail.com`
+- *(Optional)* `VITE_LEGAL_REVIEWED` = `true` (only after you have reviewed `/privacy` and `/terms` and want to hide the draft notice)
+- *(Optional)* `VITE_SENTRY_DSN` = your client Sentry DSN
+
+### 2. Optional Render Environment Variable
+- `APP_URL` = `https://code-lens-ai-gray.vercel.app` (sent as `HTTP-Referer` to OpenRouter; defaults to the first `ALLOWED_ORIGINS` entry).

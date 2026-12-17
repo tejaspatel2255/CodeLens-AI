@@ -25,7 +25,8 @@ Canonical production URL (set via `VITE_CANONICAL_URL`): `https://code-lens-ai-g
 | `BREVO_API_KEY` | Recommended | Required for signup & password-reset OTP email delivery |
 | `BREVO_FROM_EMAIL` | Recommended | Verified Brevo sender email address |
 | `OTP_PEPPER` | Optional | Separate HMAC key for OTP hashes (falls back to `JWT_SECRET`) |
-| `ALLOWED_ORIGINS` | Yes | Exact comma-separated HTTPS frontend origins (e.g. `https://code-lens-ai-gray.vercel.app`) |
+| `ALLOWED_ORIGINS` | Yes | `https://code-lens-ai-gray.vercel.app` (dev adds `http://localhost:5173,http://127.0.0.1:5173`) |
+| `APP_URL` | Optional | `https://code-lens-ai-gray.vercel.app` (OpenRouter `HTTP-Referer`; falls back to first `ALLOWED_ORIGINS`) |
 | `ALLOW_VERCEL_PREVIEWS` | Optional | `false` by default; `true` allows previews matching `VERCEL_PROJECT_PREFIX` |
 | `VERCEL_PROJECT_PREFIX` | Optional | Prefix required when `ALLOW_VERCEL_PREVIEWS=true` |
 | `REDIS_URL` | Optional | Enables persistent distributed rate limiting across restarts |
@@ -34,12 +35,20 @@ Canonical production URL (set via `VITE_CANONICAL_URL`): `https://code-lens-ai-g
 | `AI_USER_RATE_LIMIT_MAX` | Optional | Default `40` authenticated AI requests per hour |
 
 ### Vercel (Frontend SPA — `client/`)
-| Variable | Required | Notes |
+| Variable | Required | Production Value / Notes |
 | --- | --- | --- |
-| `VITE_API_URL` | Yes | Backend API base URL (production `vite build` aborts if unset) |
-| `VITE_CANONICAL_URL` | Optional | Canonical public app origin (defaults to `https://code-lens-ai-gray.vercel.app`) |
-| `VITE_SENTRY_DSN` | Optional | Browser error telemetry (disabled when unset) |
-| `VITE_CONTACT_EMAIL` | Optional | Support email shown on `/privacy` and `/terms` |
+| `VITE_API_URL` | Yes | `https://codelens-ai-n7t1.onrender.com` (build aborts if missing or non-HTTPS in prod) |
+| `VITE_CANONICAL_URL` | Yes | `https://code-lens-ai-gray.vercel.app` |
+| `VITE_CONTACT_EMAIL` | Yes | `tejaspatel220505@gmail.com` (build aborts if missing or `example.com`) |
+| `VITE_LEGAL_REVIEWED` | Optional | `false` (set to `true` after legal review to hide draft banners) |
+| `VITE_SENTRY_DSN` | Optional | `<vercel-client-sentry-dsn>` (auto-added to CSP `connect-src` when set) |
+
+### GitHub Actions (CI)
+| Variable | Required | Value |
+| --- | --- | --- |
+| `VITE_API_URL` | Yes | `https://codelens-ai-n7t1.onrender.com` |
+| `VITE_CANONICAL_URL` | Yes | `https://code-lens-ai-gray.vercel.app` |
+| `VITE_CONTACT_EMAIL` | Yes | Non-`example.com` build check address (e.g. `ci-build@codelens-ai.org`) |
 
 ---
 

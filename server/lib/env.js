@@ -32,6 +32,7 @@ export const envSchema = z
     OTP_PEPPER: z.string().trim().optional().default(''),
     REDIS_URL: z.string().trim().optional().default(''),
     ALLOWED_ORIGINS: z.string().trim().optional().default(''),
+    APP_URL: z.string().trim().optional().default(''),
     ALLOW_VERCEL_PREVIEWS: z.enum(['true', 'false']).optional().default('false'),
     VERCEL_PROJECT_PREFIX: z.string().trim().optional().default(''),
     SENTRY_DSN: z.string().trim().optional().default(''),

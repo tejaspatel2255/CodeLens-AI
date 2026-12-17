@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://code-lens-ai-gray.vercel.app/sitemap.xml

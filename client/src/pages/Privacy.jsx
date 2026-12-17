@@ -3,16 +3,20 @@ import { Link } from 'react-router-dom';
 import { Shield, Database, Clock, Mail, AlertCircle } from 'lucide-react';
 
 export default function Privacy() {
-  const contactEmail = import.meta.env.VITE_CONTACT_EMAIL?.trim() || 'support@codelens.example.com';
+  const contactEmail = import.meta.env.VITE_CONTACT_EMAIL?.trim() || 'support@codelens.local';
+  const canonicalUrl = import.meta.env.VITE_CANONICAL_URL?.trim() || 'https://code-lens-ai-gray.vercel.app';
+  const isLegalReviewed = import.meta.env.VITE_LEGAL_REVIEWED === 'true';
 
   return (
     <div className="min-h-screen bg-background pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto text-textMain font-body">
-      <div className="mb-6 rounded-xl border border-accentYellow/40 bg-accentYellow/10 px-4 py-3 text-xs text-accentYellow flex items-start gap-2.5">
-        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-        <p>
-          <strong>Draft Policy Notice:</strong> This Privacy Policy is a draft prepared for initial deployment and must be reviewed by the application owner or legal counsel before commercial launch.
-        </p>
-      </div>
+      {!isLegalReviewed && (
+        <div className="mb-6 rounded-xl border border-accentYellow/40 bg-accentYellow/10 px-4 py-3 text-xs text-accentYellow flex items-start gap-2.5">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <p>
+            <strong>Draft Policy Notice:</strong> This Privacy Policy is a draft prepared for initial deployment and must be reviewed by the application owner or legal counsel before commercial launch.
+          </p>
+        </div>
+      )}
 
       <div className="glass-card rounded-2xl border border-border p-6 sm:p-10 space-y-8 shadow-xl">
         <header className="space-y-2 border-b border-border/60 pb-6">
@@ -20,8 +24,12 @@ export default function Privacy() {
             <Shield className="h-4 w-4" />
             <span>Legal &amp; Data Privacy</span>
           </div>
-          <h1 className="font-heading text-3xl sm:text-4xl font-black tracking-tight">Privacy Policy (Draft)</h1>
-          <p className="text-xs text-mutedMain">Last updated: December 2026</p>
+          <h1 className="font-heading text-3xl sm:text-4xl font-black tracking-tight">
+            {isLegalReviewed ? 'Privacy Policy' : 'Privacy Policy (Draft)'}
+          </h1>
+          <p className="text-xs text-mutedMain">
+            Service: <span className="text-textMain font-medium">{canonicalUrl}</span> · Last updated: December 2026
+          </p>
         </header>
 
         <section className="space-y-3">
