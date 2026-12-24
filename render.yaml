@@ -46,16 +46,3 @@ services:
         value: info
       - key: AI_USER_RATE_LIMIT_MAX
         value: "40"
-
-  - type: cron
-    name: codelens-purge-guest-data
-    runtime: node
-    rootDir: server
-    schedule: "0 3 * * *"
-    buildCommand: npm ci
-    startCommand: node scripts/purge-guest-data.mjs
-    envVars:
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false

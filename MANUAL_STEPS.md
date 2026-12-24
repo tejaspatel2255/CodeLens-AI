@@ -194,3 +194,25 @@ In **Vercel → `code-lens-ai` → Settings → Environment Variables** (enable 
 
 ### 2. Optional Render Environment Variable
 - `APP_URL` = `https://code-lens-ai-gray.vercel.app` (sent as `HTTP-Referer` to OpenRouter; defaults to the first `ALLOWED_ORIGINS` entry).
+
+---
+
+## Phase 9 — Data Retention with Supabase `pg_cron`
+
+### 1. Enable `pg_cron` and Run Migration `004` in Supabase
+1. Open **Supabase Dashboard → Database → Extensions**, search for **`pg_cron`**, and enable it.
+2. Open **Supabase Dashboard → SQL Editor → New query**, paste the full contents of `server/db/migrations/004_retention_jobs.sql`, and click **Run**.
+
+### 2. Verify Scheduled Jobs & Runs
+Run these two queries in **Supabase SQL Editor**:
+```sql
+SELECT * FROM cron.job;
+SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
+```
+Confirm `SELECT * FROM cron.job;` shows exactly two jobs: `purge-guest-analyses` (`0 3 * * *`) and `purge-expired-otps` (`0 * * * *`).
+
+### 3. Manual Fallback Check (`--dry-run`)
+To preview counts locally without deleting anything:
+```bash
+node server/scripts/purge-guest-data.mjs --dry-run
+```

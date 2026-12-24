@@ -55,7 +55,7 @@ Canonical production URL (set via `VITE_CANONICAL_URL`): `https://code-lens-ai-g
 ## 2. Deployment Order
 
 Always deploy **Database -> Backend -> Frontend**:
-1. **Supabase**: Run pending SQL migrations in `docs/DATABASE.md` order (`001` -> `002` -> `003`).
+1. **Supabase**: Enable `pg_cron` under **Database -> Extensions** and run pending SQL migrations in `docs/DATABASE.md` order (`001` -> `002` -> `003` -> `004`). Confirm `SELECT * FROM cron.job;` lists `purge-guest-analyses` and `purge-expired-otps`. *(Retention runs inside Supabase `pg_cron`; no Render cron job is required.)*
 2. **Render (Backend)**: Push changes or click **Deploy**, set health check path to `/ready`, wait until `/ready` returns `200 READY` (`{ "status": "READY", "checks": { "ai": "ok", "database": "ok" } }`).
 3. **Vercel (Frontend)**: Ensure `VITE_API_URL` matches the Render backend URL, run production deploy (`npm ci` + `vite build`).
 4. **Post-Deploy Smoke Check**: Open `/`, `/analyze`, `/generate`, `/history`, `/auth`, `/privacy`, and `/terms`; confirm `GET <backend>/health` and `GET <backend>/ready` return `200`, and check browser DevTools Console for zero CSP violations.

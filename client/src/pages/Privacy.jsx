@@ -60,13 +60,13 @@ export default function Privacy() {
           </h2>
           <ul className="list-disc pl-5 space-y-2 text-sm text-mutedMain leading-relaxed">
             <li>
-              <strong className="text-textMain">Guest Sessions:</strong> Unclaimed guest analysis rows are scheduled for automatic deletion after <strong>30 days</strong>.
+              <strong className="text-textMain">Guest Sessions (including public share links):</strong> All unclaimed guest analysis rows &mdash; including any that were publicly shared by a guest &mdash; are automatically deleted after <strong>30 days</strong>, after which their shared links stop working.
             </li>
             <li>
-              <strong className="text-textMain">Registered Accounts:</strong> Your saved analyses remain stored until you delete individual records from History or permanently delete your account using <em>Account → Delete my account</em>, which removes your account, OTP records, and all associated analyses.
+              <strong className="text-textMain">Registered Accounts:</strong> Your saved analyses are not purged by the guest retention job and remain stored until you delete individual records from History or permanently delete your account using <em>Account → Delete my account</em>, which removes your account, OTP records, and all associated analyses immediately.
             </li>
             <li>
-              <strong className="text-textMain">OTP Records:</strong> Expire after 10 minutes (or after 5 failed attempts) and are deleted upon verification.
+              <strong className="text-textMain">OTP Records:</strong> Codes expire after 10 minutes (or after 5 failed attempts), are deleted immediately upon verification, and any leftover expired verification codes are purged within <strong>1 day</strong>.
             </li>
           </ul>
         </section>
