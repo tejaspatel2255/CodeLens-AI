@@ -21,8 +21,8 @@ function requireProdEnvPlugin(mode) {
 
         const contactEmail = (process.env.VITE_CONTACT_EMAIL || env.VITE_CONTACT_EMAIL || '').trim();
         if (!contactEmail || contactEmail.toLowerCase().includes('example.com')) {
-          console.warn(
-            'WARNING: VITE_CONTACT_EMAIL is missing or uses example.com. Set it in Vercel Environment Variables for live /privacy and /terms.'
+          throw new Error(
+            'Production build aborted: VITE_CONTACT_EMAIL must be set to a real contact email (not example.com).'
           );
         }
       }

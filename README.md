@@ -67,7 +67,7 @@ All configuration lives in a **single `.env` file at the repository root** (see 
 ```bash
 cp .env.example .env
 ```
-Populate required values in `.env`: `JWT_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, `VITE_API_URL`, and optionally `OPENROUTER_API_KEY`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `REDIS_URL`, `SENTRY_DSN`.
+Populate required values in `.env`: `JWT_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, `VITE_API_URL`, `VITE_CONTACT_EMAIL` (public contact email shown on `/privacy` and `/terms`; production builds reject missing/`example.com` values), `VITE_CANONICAL_URL`, and optionally `APP_URL`, `VITE_LEGAL_REVIEWED`, `OPENROUTER_API_KEY`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `REDIS_URL`, `SENTRY_DSN`, `VITE_SENTRY_DSN`.
 
 ### 3. Apply Database Schema
 Run `server/db/schema.sql` (fresh setup) or migrations `001` through `003` in the Supabase SQL Editor. See [`docs/DATABASE.md`](docs/DATABASE.md) and [`MANUAL_STEPS.md`](MANUAL_STEPS.md).
@@ -89,7 +89,7 @@ Health and readiness endpoints:
 npm run lint           # ESLint on client/
 npm run test:server    # Vitest + Supertest integration & unit tests (server/tests/)
 npm run test:client    # Vitest + Testing Library unit & component tests (client/src/)
-npm run build          # Production Vite build (requires VITE_API_URL in production mode)
+npm run build          # Generates Vercel CSP, robots.txt, sitemap.xml and builds client (requires VITE_API_URL & VITE_CONTACT_EMAIL)
 npx playwright test    # E2E browser smoke suite (e2e/smoke.spec.js)
 ```
 
