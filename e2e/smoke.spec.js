@@ -26,17 +26,56 @@ const MOCK_ANALYSIS = {
   ],
 };
 
-test.describe('CodeLens AI Smoke Suite', () => {
-  test('sign-in page loads with accessible email and password fields', async ({ page }) => {
+test.describe('CodeLens AI E2E Smoke Suite', () => {
+  test('sign-in page supports keyboard navigation and shows login error messages', async ({ page }) => {
+    await page.route('**/api/auth/login', async (route) => {
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Invalid email or password.' }),
+      });
+    });
+
     await page.goto('/auth?mode=login');
-    await expect(page.getByLabel(/email/i)).toBeVisible();
-    await expect(page.getByLabel(/account password/i)).toBeVisible();
-    await expect(page.getByRole('button', { name: /sign in|login/i })).toBeVisible();
+    const emailInput = page.getByLabel(/email/i);
+    const passwordInput = page.getByLabel(/account password/i);
+    await expect(emailInput).toBeVisible();
+    await expect(passwordInput).toBeVisible();
+
+    await emailInput.focus();
+    await page.keyboard.type('tester@example.com');
+    await page.keyboard.press('Tab'); // Forgot Password? button
+    await page.keyboard.press('Tab'); // Account Password input
+    await expect(passwordInput).toBeFocused();
+    await page.keyboard.type('WrongPass1!');
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByText(/Invalid email or password/i)).toBeVisible();
   });
 
-  test('guest analyze executes with mocked API and shows AI disclaimer', async ({ page }) => {
+  test('sign-up form enforces password strength constraints interactively', async ({ page }) => {
+    await page.goto('/auth?mode=register');
+    await page.getByLabel(/email/i).fill('newuser@example.com');
+    await page.getByLabel(/secure password/i).fill('weak');
+
+    await expect(page.getByText('8+ Characters')).toBeVisible();
+    const submitBtn = page.getByRole('button', { name: /create account|register|sign up/i });
+    await expect(submitBtn).toBeDisabled();
+  });
+
+  test('guest analyze handles 422 NOT_CODE, 429 Retry-After, share/unshare, and disclaimer', async ({ page }) => {
+    let callNum = 0;
     await page.route('**/api/history/**', async (route) => {
-      await route.fulfill({
+      const url = route.request().url();
+      if (url.endsWith('/share')) {
+        const body = route.request().postDataJSON();
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ isPublic: Boolean(body.isPublic), shareUrl: `/analyze?id=${SAMPLE_ANALYSIS_ID}` }),
+        });
+      }
+      return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({ items: [], nextCursor: null, hasMore: false }),
@@ -44,7 +83,23 @@ test.describe('CodeLens AI Smoke Suite', () => {
     });
 
     await page.route('**/api/analyze', async (route) => {
-      await route.fulfill({
+      callNum += 1;
+      if (callNum === 1) {
+        return route.fulfill({
+          status: 422,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Input does not appear to be programming source code.', code: 'NOT_CODE' }),
+        });
+      }
+      if (callNum === 2) {
+        return route.fulfill({
+          status: 429,
+          headers: { 'Retry-After': '30' },
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Too many requests', code: 'RATE_LIMITED', retryAfter: 30 }),
+        });
+      }
+      return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify(MOCK_ANALYSIS),
@@ -53,11 +108,28 @@ test.describe('CodeLens AI Smoke Suite', () => {
 
     await page.goto('/analyze');
     const editor = page.getByRole('textbox', { name: /source code editor/i });
+
+    // 1. 422 NOT_CODE
+    await editor.fill('Hello how are you doing today');
+    await editor.press('Control+Enter');
+    await expect(page.getByText(/does not appear to be programming source code/i)).toBeVisible();
+
+    // 2. 429 RATE_LIMITED with Retry-After hint
     await editor.fill('function sum(a, b) { return a + b; }');
     await editor.press('Control+Enter');
+    await expect(page.getByText(/Retry in ~30s/i)).toBeVisible();
 
+    // 3. Successful guest analyze + share & unshare flow
+    await editor.press('Control+Enter');
     await expect(page.getByRole('heading', { name: 'Return sum' })).toBeVisible();
     await expect(page.getByText(/AI can be wrong; review all explanations/i)).toBeVisible();
+
+    await page.getByRole('button', { name: /^Share$/i }).click();
+    await page.getByRole('button', { name: /Make Public/i }).click();
+    await expect(page.getByRole('button', { name: /^Unshare$/i })).toBeVisible();
+
+    await page.getByRole('button', { name: /^Unshare$/i }).click();
+    await expect(page.getByRole('button', { name: /^Share$/i })).toBeVisible();
   });
 
   test('shared-link view displays read-only shared analysis banner', async ({ page }) => {
@@ -73,5 +145,32 @@ test.describe('CodeLens AI Smoke Suite', () => {
     await expect(page.getByText('Shared analysis', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Analyze your own code/i })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Return sum' })).toBeVisible();
+  });
+
+  test('all core routes load with zero console errors or CSP violations', async ({ page }) => {
+    const consoleErrors = [];
+    const cspViolations = [];
+
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.addInitScript(() => {
+      window.__cspViolations = [];
+      document.addEventListener('securitypolicyviolation', (e) => {
+        window.__cspViolations.push(`${e.violatedDirective}: ${e.blockedURI}`);
+      });
+    });
+
+    for (const route of ['/', '/analyze', '/generate', '/history', '/auth', '/privacy', '/terms']) {
+      await page.goto(route);
+      await page.waitForLoadState('domcontentloaded');
+      const routeCsp = await page.evaluate(() => window.__cspViolations || []);
+      cspViolations.push(...routeCsp);
+    }
+
+    expect(consoleErrors).toEqual([]);
+    expect(cspViolations).toEqual([]);
   });
 });

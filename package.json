@@ -14,6 +14,7 @@
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "test:server": "cd server && npm test",
     "test:client": "cd client && npm test",
+    "test:e2e": "playwright test",
     "test": "npm run test:server && npm run test:client",
     "lint": "cd client && npm run lint",
     "build": "cd client && npm run build"

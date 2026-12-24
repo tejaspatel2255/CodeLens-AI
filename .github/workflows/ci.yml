@@ -30,11 +30,11 @@ jobs:
       - name: Lint client
         run: npm --prefix client run lint
 
-      - name: Run server tests
-        run: npm --prefix server test
+      - name: Run server tests with coverage
+        run: npm --prefix server run test:coverage
 
-      - name: Run client tests
-        run: npm --prefix client test
+      - name: Run client tests with coverage
+        run: npm --prefix client run test:coverage
 
       - name: Build client production bundle
         env:
@@ -43,12 +43,52 @@ jobs:
           VITE_CONTACT_EMAIL: ci-build@codelens-ai.org
         run: npm --prefix client run build
 
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E smoke tests
+        run: npm run test:e2e
+
+      - name: Upload test & coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-and-coverage
+          path: |
+            server/coverage/
+            client/coverage/
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+
   security-audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+            server/package-lock.json
+
+      - name: Install dependencies cleanly (npm ci)
+        run: npm run install-all
+
       - name: Audit production dependencies
         run: |
           npm --prefix server audit --omit=dev --audit-level=high
           npm --prefix client audit --omit=dev --audit-level=high
+
+      - name: Scan client and server for leaked secret patterns
+        run: |
+          if grep -rnE --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=coverage --exclude="*.md" \
+            "gsk_[A-Za-z0-9]{20,}|xsmtpsib-[A-Za-z0-9]{16,}|xkeysib-[A-Za-z0-9]{16,}|sk-or-v1-[A-Za-z0-9]{20,}|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]*InNlcnZpY2Vfcm9sZSI" \
+            client server; then
+            echo "ERROR: Possible secret token found in tracked client/ or server/ files."
+            exit 1
+          fi
