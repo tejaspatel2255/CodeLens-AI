@@ -1,15 +1,6 @@
 import React from 'react';
 import { Check, X } from 'lucide-react';
-
-export function evaluatePasswordRequirements(pw) {
-  return {
-    length: pw.length >= 8,
-    uppercase: /[A-Z]/.test(pw),
-    lowercase: /[a-z]/.test(pw),
-    number: /[0-9]/.test(pw),
-    special: /[^A-Za-z0-9]/.test(pw),
-  };
-}
+import { evaluatePasswordRequirements } from '../../lib/passwordRules';
 
 export default function PasswordRequirements({ password }) {
   const reqs = evaluatePasswordRequirements(password || '');

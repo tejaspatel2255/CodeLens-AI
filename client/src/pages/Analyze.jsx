@@ -90,7 +90,7 @@ export default function Analyze() {
       setIsSharedView(false);
       setSharedError(null);
     }
-  }, [searchParams]);
+  }, [searchParams, fetchAnalysisById, setCurrentAnalysis, setError]);
 
   useEffect(() => {
     if (currentAnalysis && resultsRef.current) {

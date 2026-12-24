@@ -33,7 +33,7 @@ export default function History() {
     if (sessionId) {
       fetchHistory(sessionId);
     }
-  }, [sessionId]);
+  }, [sessionId, fetchHistory]);
 
   const uniqueLanguages = ['All', ...new Set(history.map((item) => item.language || 'Plain Text'))];
 

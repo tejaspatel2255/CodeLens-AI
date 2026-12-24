@@ -41,7 +41,6 @@ export default defineConfig(({ mode }) => ({
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
           motion: ['framer-motion'],
-          hljs: ['highlight.js'],
         },
       },
     },

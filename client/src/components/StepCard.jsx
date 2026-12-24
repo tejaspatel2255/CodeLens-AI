@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Cpu, Lightbulb, Copy, Check, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import hljs from 'highlight.js';
-import 'highlight.js/styles/tokyo-night-dark.css';
 import { safeCopy } from '../lib/clipboard';
 
 const cardVariants = {
@@ -80,15 +78,21 @@ export default function StepCard({ stepData, language, index, onHoverLine }) {
     window.speechSynthesis.speak(utterance);
   };
 
-  // Apply highlight.js syntax coloring on load/render
+  // Apply highlight.js syntax coloring lazily when step renders
   useEffect(() => {
-    if (codeRef.current) {
-      codeRef.current.className = '';
-      if (language) {
-        codeRef.current.classList.add(`language-${language.toLowerCase()}`);
+    let active = true;
+    const el = codeRef.current;
+    if (!el || !line) return;
+
+    import('../lib/highlight').then(({ highlightElementSafe }) => {
+      if (active && codeRef.current) {
+        highlightElementSafe(codeRef.current, line, language);
       }
-      hljs.highlightElement(codeRef.current);
-    }
+    });
+
+    return () => {
+      active = false;
+    };
   }, [line, language]);
 
   // Code Copy Helper

@@ -5,7 +5,7 @@ import confetti from 'canvas-confetti';
 import { useApp } from '../context/AppContext';
 import { apiFetch } from '../lib/api';
 import { Sparkles, AlertTriangle, ShieldCheck, RefreshCw } from 'lucide-react';
-import { evaluatePasswordRequirements } from '../components/auth/PasswordRequirements';
+import { evaluatePasswordRequirements } from '../lib/passwordRules';
 import SignInForm from '../components/auth/SignInForm';
 import SignUpForm from '../components/auth/SignUpForm';
 import ForgotPasswordForm from '../components/auth/ForgotPasswordForm';

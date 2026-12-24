@@ -56,8 +56,8 @@ export function buildVercelConfig({ apiUrl, sentryDsn = '', isProd = true } = {}
   const csp = [
     "default-src 'self'",
     "script-src 'self'",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com data:",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
     "img-src 'self' data:",
     `connect-src ${connectSources.join(' ')}`,
     "frame-src 'self' blob:",

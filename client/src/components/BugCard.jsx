@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bug, CheckCircle, ShieldAlert, Sparkles, Copy, Check, Wrench } from 'lucide-react';
-import hljs from 'highlight.js';
 import confetti from 'canvas-confetti';
 import { safeCopy } from '../lib/clipboard';
 
@@ -42,13 +41,19 @@ export default function BugCard({ bugs = [], language, onApplyFix }) {
     const [copied, setCopied] = useState(false);
 
     useEffect(() => {
-      if (codeRef.current) {
-        codeRef.current.className = '';
-        if (language) {
-          codeRef.current.classList.add(`language-${language.toLowerCase()}`);
+      let active = true;
+      const el = codeRef.current;
+      if (!el || !codeText) return;
+
+      import('../lib/highlight').then(({ highlightElementSafe }) => {
+        if (active && codeRef.current) {
+          highlightElementSafe(codeRef.current, codeText, language);
         }
-        hljs.highlightElement(codeRef.current);
-      }
+      });
+
+      return () => {
+        active = false;
+      };
     }, [codeText]);
 
     const handleCopy = async () => {

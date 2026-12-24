@@ -64,14 +64,17 @@ export const AppProvider = ({ children }) => {
 
   const getApiUrl = () => getApiBaseUrl();
 
-  const buildSessionHeaders = (overrideSessionId) => {
-    const headers = {};
-    const activeGuest = overrideSessionId || safeStorage.get('codelens_session') || sessionId;
-    if (activeGuest) {
-      headers['X-Session-Id'] = activeGuest;
-    }
-    return headers;
-  };
+  const buildSessionHeaders = useCallback(
+    (overrideSessionId) => {
+      const headers = {};
+      const activeGuest = overrideSessionId || safeStorage.get('codelens_session') || sessionId;
+      if (activeGuest) {
+        headers['X-Session-Id'] = activeGuest;
+      }
+      return headers;
+    },
+    [sessionId]
+  );
 
   const resetToGuestSession = useCallback(() => {
     safeStorage.remove('codelens_auth_token');
@@ -118,40 +121,43 @@ export const AppProvider = ({ children }) => {
   }, []);
 
   // Fetch Paginated History from API
-  const fetchHistory = async (customSessionId, { cursor = null, append = false } = {}) => {
-    const activeSession = customSessionId || sessionId;
-    if (!activeSession) return;
+  const fetchHistory = useCallback(
+    async (customSessionId, { cursor = null, append = false } = {}) => {
+      const activeSession = customSessionId || sessionId;
+      if (!activeSession) return;
 
-    if (append) {
-      setHistoryLoadingMore(true);
-    } else {
-      setHistoryLoading(true);
-    }
-    setHistoryError(null);
-
-    try {
-      const params = new URLSearchParams({ limit: '20' });
-      if (cursor) {
-        params.set('cursor', cursor);
+      if (append) {
+        setHistoryLoadingMore(true);
+      } else {
+        setHistoryLoading(true);
       }
+      setHistoryError(null);
 
-      const data = await apiFetch(`/api/history/${activeSession}?${params.toString()}`, {
-        headers: buildSessionHeaders(activeSession),
-        timeoutMs: 15000,
-      });
+      try {
+        const params = new URLSearchParams({ limit: '20' });
+        if (cursor) {
+          params.set('cursor', cursor);
+        }
 
-      const items = Array.isArray(data) ? data : data.items || [];
-      setHistory((prev) => (append ? [...prev, ...items] : items));
-      setHistoryCursor(data.nextCursor || null);
-      setHistoryHasMore(Boolean(data.hasMore));
-    } catch (err) {
-      console.error('Fetch History Error:', err);
-      setHistoryError(err.message || 'Unable to load history.');
-    } finally {
-      setHistoryLoading(false);
-      setHistoryLoadingMore(false);
-    }
-  };
+        const data = await apiFetch(`/api/history/${activeSession}?${params.toString()}`, {
+          headers: buildSessionHeaders(activeSession),
+          timeoutMs: 15000,
+        });
+
+        const items = Array.isArray(data) ? data : data.items || [];
+        setHistory((prev) => (append ? [...prev, ...items] : items));
+        setHistoryCursor(data.nextCursor || null);
+        setHistoryHasMore(Boolean(data.hasMore));
+      } catch (err) {
+        console.error('Fetch History Error:', err);
+        setHistoryError(err.message || 'Unable to load history.');
+      } finally {
+        setHistoryLoading(false);
+        setHistoryLoadingMore(false);
+      }
+    },
+    [sessionId, buildSessionHeaders]
+  );
 
   const loadMoreHistory = async () => {
     if (!historyHasMore || !historyCursor || historyLoadingMore) return;
@@ -170,42 +176,45 @@ export const AppProvider = ({ children }) => {
     return true;
   };
 
-  const fetchAnalysisById = async (analysisId) => {
-    const sample = SAMPLE_ANALYSES.find((s) => s.id === analysisId);
-    if (sample) return sample;
+  const fetchAnalysisById = useCallback(
+    async (analysisId) => {
+      const sample = SAMPLE_ANALYSES.find((s) => s.id === analysisId);
+      if (sample) return sample;
 
-    try {
-      const data = await apiFetch(`/api/history/detail/${analysisId}`, {
-        headers: buildSessionHeaders(),
-        timeoutMs: 15000,
-      });
+      try {
+        const data = await apiFetch(`/api/history/detail/${analysisId}`, {
+          headers: buildSessionHeaders(),
+          timeoutMs: 15000,
+        });
 
-      return {
-        id: data.id,
-        language: data.language,
-        summary: data.summary,
-        steps: parseJsonField(data.steps, []),
-        bugs: parseJsonField(data.bugs, []),
-        optimizations: parseJsonField(data.optimizations, []),
-        concepts: parseJsonField(data.concepts, []),
-        flow: data.flow || '',
-        complexity: parseJsonField(data.complexity, null),
-        testCases: parseJsonField(data.testCases ?? data.test_cases, []),
-        auditScorecard: parseJsonField(data.auditScorecard ?? data.audit_scorecard, null),
-        original_code: data.original_code,
-        created_at: data.created_at,
-        isPublic: data.isPublic,
-        saved: true,
-      };
-    } catch (err) {
-      if (err.status === 404) {
-        const notFound = new Error('This analysis was not found or is private.');
-        notFound.statusCode = 404;
-        throw notFound;
+        return {
+          id: data.id,
+          language: data.language,
+          summary: data.summary,
+          steps: parseJsonField(data.steps, []),
+          bugs: parseJsonField(data.bugs, []),
+          optimizations: parseJsonField(data.optimizations, []),
+          concepts: parseJsonField(data.concepts, []),
+          flow: data.flow || '',
+          complexity: parseJsonField(data.complexity, null),
+          testCases: parseJsonField(data.testCases ?? data.test_cases, []),
+          auditScorecard: parseJsonField(data.auditScorecard ?? data.audit_scorecard, null),
+          original_code: data.original_code,
+          created_at: data.created_at,
+          isPublic: data.isPublic,
+          saved: true,
+        };
+      } catch (err) {
+        if (err.status === 404) {
+          const notFound = new Error('This analysis was not found or is private.');
+          notFound.statusCode = 404;
+          throw notFound;
+        }
+        throw err;
       }
-      throw err;
-    }
-  };
+    },
+    [buildSessionHeaders]
+  );
 
   const shareAnalysis = async (analysisId, isPublic) => {
     const data = await apiFetch(`/api/history/${analysisId}/share`, {
@@ -293,7 +302,7 @@ export const AppProvider = ({ children }) => {
     if (sessionId) {
       fetchHistory(sessionId);
     }
-  }, [sessionId]);
+  }, [sessionId, fetchHistory]);
 
   return (
     <AppContext.Provider

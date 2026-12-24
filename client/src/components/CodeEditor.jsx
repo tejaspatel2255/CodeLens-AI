@@ -225,7 +225,7 @@ export default function CodeEditor({ onAnalyze, loading, activeLine }) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [code, loading, onAnalyze, activeLang]);
+  }, [code, loading, onAnalyze, activeLang, isOverLimit]);
 
   // Drag and Drop files handlers
   const handleDrag = (e) => {
