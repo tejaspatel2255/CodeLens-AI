@@ -1,18 +1,66 @@
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, MemoryStore } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import { createClient } from 'redis';
 import { logger } from '../lib/logger.js';
 
 let redisClient = null;
+let redisReady = false;
+let redisDegradedWarned = false;
+
 const redisUrl = process.env.REDIS_URL?.trim();
 
+function logRedisFallbackOnce(reason) {
+  if (!redisDegradedWarned) {
+    redisDegradedWarned = true;
+    logger.warn(
+      { reason: reason || 'unreachable' },
+      'Redis unavailable for rate limiting; falling back to in-memory store.'
+    );
+  }
+}
+
+export function resetRedisFallbackStateForTests() {
+  redisDegradedWarned = false;
+}
+
+export function getActiveRateLimitStoreType() {
+  return redisClient && redisReady ? 'redis' : 'memory';
+}
+
+export function buildRedisClientOptions(url) {
+  const isTls = typeof url === 'string' && url.startsWith('rediss://');
+  return {
+    url,
+    disableOfflineQueue: true,
+    socket: {
+      connectTimeout: 5000,
+      reconnectStrategy: (retries) => {
+        if (retries > 5) {
+          return false;
+        }
+        return Math.min(retries * 500, 3000);
+      },
+      ...(isTls ? { tls: true } : {}),
+    },
+  };
+}
+
 if (redisUrl) {
-  redisClient = createClient({ url: redisUrl });
+  redisClient = createClient(buildRedisClientOptions(redisUrl));
+  redisClient.on('ready', () => {
+    redisReady = true;
+    redisDegradedWarned = false;
+  });
+  redisClient.on('end', () => {
+    redisReady = false;
+  });
   redisClient.on('error', (err) => {
-    logger.error({ err: err?.message || 'connection_error' }, 'Redis rate-limit client error');
+    redisReady = false;
+    logRedisFallbackOnce(err?.message || 'connection_error');
   });
   redisClient.connect().catch((err) => {
-    logger.error({ err: err?.message || 'connection_error' }, 'Failed to connect Redis rate-limit client');
+    redisReady = false;
+    logRedisFallbackOnce(err?.message || 'connect_failed');
   });
 } else if (process.env.NODE_ENV === 'production') {
   logger.warn(
@@ -20,18 +68,148 @@ if (redisUrl) {
   );
 }
 
-export async function closeRateLimiters() {
-  if (redisClient && redisClient.isOpen) {
-    await redisClient.quit().catch(() => {});
+/**
+ * Production-safe rate-limit store wrapper:
+ * Uses RedisStore when Redis is connected and responsive, and seamlessly falls back
+ * to a per-limiter MemoryStore on connection drops or command errors without ever returning 500.
+ */
+export class ResilientRateLimitStore {
+  constructor(
+    prefix,
+    {
+      getClient = () => redisClient,
+      isRedisReady = () => Boolean(redisClient && redisReady),
+      onFallback = logRedisFallbackOnce,
+    } = {}
+  ) {
+    this.prefix = prefix;
+    this.getClient = getClient;
+    this.isRedisReady = isRedisReady;
+    this.onFallback = onFallback;
+    this.memoryStore = new MemoryStore();
+    this.redisStore = null;
+    this.redisInitPromise = null;
+    this.options = null;
+  }
+
+  init(options) {
+    this.options = options;
+    this.memoryStore.init(options);
+    if (this.isRedisReady()) {
+      void this.ensureRedisStore().catch(() => {});
+    }
+  }
+
+  async ensureRedisStore() {
+    const client = this.getClient();
+    if (!client || !this.isRedisReady() || !this.options) {
+      return null;
+    }
+
+    if (this.redisStore) {
+      return this.redisStore;
+    }
+
+    if (!this.redisInitPromise) {
+      const store = new RedisStore({
+        sendCommand: (...args) => client.sendCommand(args),
+        prefix: `codelens:rl:${this.prefix}:`,
+      });
+      this.redisInitPromise = Promise.resolve(store.init(this.options))
+        .then(() => {
+          this.redisStore = store;
+          return store;
+        })
+        .catch((err) => {
+          this.redisStore = null;
+          this.onFallback(err?.message || 'redis_init_failed');
+          return null;
+        })
+        .finally(() => {
+          this.redisInitPromise = null;
+        });
+    }
+
+    return this.redisInitPromise;
+  }
+
+  handleRedisError(err) {
+    this.redisStore = null;
+    this.onFallback(err?.message || 'redis_command_failed');
+  }
+
+  async get(key) {
+    const store = await this.ensureRedisStore();
+    if (store) {
+      try {
+        return await store.get(key);
+      } catch (err) {
+        this.handleRedisError(err);
+      }
+    }
+    return this.memoryStore.get(key);
+  }
+
+  async increment(key) {
+    const store = await this.ensureRedisStore();
+    if (store) {
+      try {
+        return await store.increment(key);
+      } catch (err) {
+        this.handleRedisError(err);
+      }
+    }
+    return this.memoryStore.increment(key);
+  }
+
+  async decrement(key) {
+    const store = await this.ensureRedisStore();
+    if (store) {
+      try {
+        await store.decrement(key);
+        return;
+      } catch (err) {
+        this.handleRedisError(err);
+      }
+    }
+    await this.memoryStore.decrement(key);
+  }
+
+  async resetKey(key) {
+    const store = await this.ensureRedisStore();
+    if (store) {
+      try {
+        await store.resetKey(key);
+        return;
+      } catch (err) {
+        this.handleRedisError(err);
+      }
+    }
+    await this.memoryStore.resetKey(key);
+  }
+
+  shutdown() {
+    this.memoryStore.shutdown?.();
   }
 }
 
+const activeStores = [];
+
+export async function closeRateLimiters() {
+  for (const store of activeStores) {
+    store.shutdown?.();
+  }
+  if (redisClient && redisClient.isOpen) {
+    await redisClient.quit().catch(() => {});
+  }
+  redisReady = false;
+}
+
 function getStore(prefix) {
-  if (!redisClient) return undefined;
-  return new RedisStore({
-    sendCommand: (...args) => redisClient.sendCommand(args),
-    prefix: `codelens:rl:${prefix}:`,
-  });
+  if (!redisUrl) return undefined;
+  const store = new ResilientRateLimitStore(prefix);
+  activeStores.push(store);
+  return store;
 }
 
 function normalizeEmail(req) {

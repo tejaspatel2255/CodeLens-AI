@@ -4,6 +4,7 @@ import { MotionConfig } from 'framer-motion';
 import { AppProvider } from './context/AppContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import Navbar from './components/Navbar';
+import ServerWakeBanner from './components/ServerWakeBanner';
 import HistorySidebar from './components/HistorySidebar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -32,6 +33,7 @@ export default function App() {
           <Router>
             <div className="relative min-h-screen bg-background text-textMain flex flex-col max-w-full overflow-x-hidden">
               <Navbar />
+              <ServerWakeBanner />
               <HistorySidebar />
               <main className="flex-grow w-full max-w-full flex flex-col">
                 <Suspense fallback={<RouteLoader />}>

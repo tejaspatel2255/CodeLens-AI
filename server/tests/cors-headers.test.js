@@ -22,20 +22,38 @@ describe('CORS, Security Headers, Readiness & Request Errors', () => {
     expect(res.headers['referrer-policy']).toBe('no-referrer');
   });
 
-  it('returns 200 on /ready when healthy and 503 when database is unreachable', async () => {
+  it('returns 200 on /ready with AI provider and store checks, and 503 when unhealthy', async () => {
     const readyApp = createApp({
-      checkReady: async () => ({ ready: true, checks: { ai: 'ok', database: 'ok' } }),
+      checkReady: async () => ({
+        ready: true,
+        checks: { ai: 'groq+openrouter', database: 'ok', ratelimitStore: 'redis' },
+      }),
     });
     const okRes = await request(readyApp).get('/ready');
     expect(okRes.status).toBe(200);
     expect(okRes.body.status).toBe('READY');
+    expect(okRes.body.checks.ai).toBe('groq+openrouter');
+    expect(okRes.body.checks.ratelimitStore).toBe('redis');
 
     const downApp = createApp({
-      checkReady: async () => ({ ready: false, checks: { ai: 'ok', database: 'unreachable' } }),
+      checkReady: async () => ({
+        ready: false,
+        checks: { ai: 'groq', database: 'unreachable', ratelimitStore: 'memory' },
+      }),
     });
     const failRes = await request(downApp).get('/ready');
     expect(failRes.status).toBe(503);
     expect(failRes.body.status).toBe('NOT_READY');
+
+    // Default readiness check uses configured env keys without exposing secrets or internal URLs
+    const defaultApp = createApp();
+    const defRes = await request(defaultApp).get('/ready');
+    expect(['groq+openrouter', 'groq', 'openrouter']).toContain(defRes.body.checks.ai);
+    expect(['redis', 'memory']).toContain(defRes.body.checks.ratelimitStore);
+    const serialized = JSON.stringify(defRes.body);
+    expect(serialized).not.toContain('REDIS_URL');
+    expect(serialized).not.toContain('SUPABASE_URL');
+    expect(serialized).not.toContain('GROQ_API_KEY');
   });
 
   it('allows exact ALLOWED_ORIGINS and rejects disallowed origins with 403 JSON', async () => {

@@ -16,6 +16,16 @@ describe('generate-vercel-config', () => {
     expect(cspHeader.value).not.toContain('*');
   });
 
+  it('omits Sentry origin from connect-src when VITE_SENTRY_DSN is unset', () => {
+    const cfg = buildVercelConfig({
+      apiUrl: 'https://api.custom-codelens.example.org',
+      sentryDsn: '',
+      isProd: true,
+    });
+    const cspHeader = cfg.headers[0].headers.find((h) => h.key === 'Content-Security-Policy');
+    expect(cspHeader.value).not.toContain('sentry.io');
+  });
+
   it('rejects non-https VITE_API_URL in production', () => {
     expect(() =>
       buildVercelConfig({ apiUrl: 'http://localhost:5000', isProd: true })

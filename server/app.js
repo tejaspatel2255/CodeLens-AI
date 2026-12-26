@@ -9,23 +9,39 @@ import authRouter from './routes/authRoutes.js';
 import generateRouter from './routes/generate.js';
 import { supabase } from './lib/supabase.js';
 import { logger, attachRequestLogger } from './lib/logger.js';
+import { scrubServerSentryEvent } from './lib/sentryScrub.js';
+import { getActiveRateLimitStoreType } from './middleware/rateLimiters.js';
 
 let sentryInitialized = false;
 export function initServerSentry() {
   const dsn = process.env.SENTRY_DSN?.trim();
   if (dsn && !sentryInitialized) {
+    const release =
+      process.env.SENTRY_RELEASE?.trim() || process.env.RENDER_GIT_COMMIT?.trim() || undefined;
     Sentry.init({
       dsn,
       environment: process.env.NODE_ENV || 'development',
-      tracesSampleRate: 0.1,
+      release,
+      sendDefaultPii: false,
+      tracesSampleRate: 0.05,
+      beforeSend: scrubServerSentryEvent,
     });
     sentryInitialized = true;
-    logger.info('Sentry server error reporting enabled');
+    logger.info({ release: release || 'unset' }, 'Sentry server error reporting enabled');
   }
 }
 
 async function defaultReadinessCheck() {
-  const hasAiKey = Boolean(process.env.GROQ_API_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim());
+  const hasGroq = Boolean(process.env.GROQ_API_KEY?.trim());
+  const hasOpenRouter = Boolean(process.env.OPENROUTER_API_KEY?.trim());
+  const aiStatus =
+    hasGroq && hasOpenRouter
+      ? 'groq+openrouter'
+      : hasGroq
+      ? 'groq'
+      : hasOpenRouter
+      ? 'openrouter'
+      : 'missing_key';
   let dbOk = false;
 
   if (process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
@@ -41,10 +57,11 @@ async function defaultReadinessCheck() {
   }
 
   return {
-    ready: hasAiKey && dbOk,
+    ready: (hasGroq || hasOpenRouter) && dbOk,
     checks: {
-      ai: hasAiKey ? 'ok' : 'missing_key',
+      ai: aiStatus,
       database: dbOk ? 'ok' : 'unreachable',
+      ratelimitStore: getActiveRateLimitStoreType(),
     },
   };
 }
@@ -137,7 +154,7 @@ export function createApp({ checkReady = defaultReadinessCheck } = {}) {
       req.log?.error({ err: err?.message }, 'Readiness check failed');
       return res.status(503).json({
         status: 'NOT_READY',
-        checks: { ai: 'unknown', database: 'unreachable' },
+        checks: { ai: 'unknown', database: 'unreachable', ratelimitStore: getActiveRateLimitStoreType() },
         requestId: req.id,
       });
     }

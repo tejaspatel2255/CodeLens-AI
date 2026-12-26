@@ -216,3 +216,46 @@ To preview counts locally without deleting anything:
 ```bash
 node server/scripts/purge-guest-data.mjs --dry-run
 ```
+
+---
+
+## Phase 12 — Production Infrastructure (Redis, Sentry, AI Fallback & Cold Starts)
+
+### 1. Upstash Redis Setup (`REDIS_URL`)
+1. Log in to **Upstash Console** → **Redis** → **Create Database** (pick a region close to your Render service, TLS enabled by default).
+2. Copy the **Node.js / TLS Redis URL** (starts with `rediss://default:...@...upstash.io:6379`).
+3. In **Render Dashboard → `codelens-ai-server` → Environment**, add or update:
+   ```env
+   REDIS_URL=rediss://default:<UPSTASH_PASSWORD>@<UPSTASH_HOST>:<PORT>
+   ```
+4. Redeploy and verify `GET https://codelens-ai-n7t1.onrender.com/ready` shows:
+   - `"ratelimitStore": "redis"`
+
+### 2. Sentry Setup (Node Backend + React Client)
+1. In **Sentry** → **Projects** → **Create Project**:
+   - Project 1: **Node.js** (or Express) for the backend → copy its DSN.
+   - Project 2: **React** (or Browser JavaScript) for the frontend → copy its DSN.
+2. In **Render Dashboard → `codelens-ai-server` → Environment**, set:
+   ```env
+   SENTRY_DSN=<your-node-sentry-dsn>
+   ```
+3. In **Vercel Dashboard → `code-lens-ai` → Settings → Environment Variables** (Production & Preview), set:
+   ```env
+   VITE_SENTRY_DSN=<your-browser-sentry-dsn>
+   ```
+4. Redeploy Vercel so the prebuild CSP script adds your Sentry ingest host to `connect-src`.
+5. Optional server verification test (run locally with `SENTRY_DSN` in root `.env`):
+   ```bash
+   node server/scripts/sentry-test.mjs
+   ```
+   Confirm in Sentry Issues that the test event arrives with `email`, `code`, `password`, and `token` shown as `[REDACTED]`.
+
+### 3. Live AI Fallback & 15k-Char Verification (Local Run)
+With real `GROQ_API_KEY` and `OPENROUTER_API_KEY` in root `.env`, run:
+```bash
+node server/scripts/test-ai-fallback.mjs
+```
+This temporarily passes an invalid Groq key in memory to prove OpenRouter answers cleanly, then times a 15,000-character sample analysis and checks schema validation. Confirm `GET https://codelens-ai-n7t1.onrender.com/ready` shows `"ai": "groq+openrouter"`.
+
+### 4. Render Cold-Start Keepalive Note
+- `.github/workflows/keepalive.yml` pings `GET https://codelens-ai-n7t1.onrender.com/health` every 10 minutes. Note that this uses GitHub Actions runs (~4,320/month) and keeps the Render free instance awake (~750 free instance hours/month limit per Render account). If you prefer, disable the `Backend Keepalive` workflow in GitHub **Actions** and use a free **UptimeRobot** HTTP monitor on `/health` instead.

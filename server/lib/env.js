@@ -36,6 +36,8 @@ export const envSchema = z
     ALLOW_VERCEL_PREVIEWS: z.enum(['true', 'false']).optional().default('false'),
     VERCEL_PROJECT_PREFIX: z.string().trim().optional().default(''),
     SENTRY_DSN: z.string().trim().optional().default(''),
+    SENTRY_RELEASE: z.string().trim().optional().default(''),
+    RENDER_GIT_COMMIT: z.string().trim().optional().default(''),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional().default('info'),
     AI_USER_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(40),
     MAX_ANALYZE_CHARS: z.coerce.number().int().min(1000).default(15000),

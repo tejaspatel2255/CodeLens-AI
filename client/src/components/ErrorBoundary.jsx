@@ -1,5 +1,5 @@
 import React from 'react';
-import * as Sentry from '@sentry/browser';
+import { captureClientException } from '../lib/sentry';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 export default class ErrorBoundary extends React.Component {
@@ -16,9 +16,7 @@ export default class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
-    if (import.meta.env.VITE_SENTRY_DSN?.trim()) {
-      Sentry.captureException(error, { extra: { componentStack: info?.componentStack } });
-    }
+    captureClientException(error, { componentStack: info?.componentStack });
     console.error('ErrorBoundary caught error:', error, info?.componentStack);
   }
 
