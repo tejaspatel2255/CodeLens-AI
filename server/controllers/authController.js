@@ -410,6 +410,8 @@ export const verifyOtp = async (req, res) => {
   }
 };
 
+const DUMMY_BCRYPT_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKxGhu5uY9eS0I0v2M5T9d8G6J8n1fC7x3r1e';
+
 // 3. SECURE PASSWORD SIGN IN
 export const login = async (req, res) => {
   const emailCheck = validateAndNormalizeEmail(req.body?.email);
@@ -431,6 +433,7 @@ export const login = async (req, res) => {
     if (userErr) return handleDbError(userErr, res);
 
     if (!user) {
+      await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
       return res.status(401).json({ error: 'Invalid email or password credentials.' });
     }
 

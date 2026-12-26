@@ -18,7 +18,7 @@ import { useApp } from '../context/AppContext';
 import { safeCopy } from '../lib/clipboard';
 
 export default function Navbar() {
-  const { sidebarOpen, setSidebarOpen, user, logout, deleteAccount } = useApp();
+  const { sidebarOpen, setSidebarOpen, user, logout, deleteAccount, notify, confirmAction } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -43,9 +43,22 @@ export default function Navbar() {
   }, []);
 
   const handleLogout = async (everywhere = false) => {
+    if (everywhere) {
+      const ok = await confirmAction({
+        title: 'Sign out of all devices?',
+        message: 'This will revoke every active session on all browsers and devices.',
+        confirmLabel: 'Sign out of all devices',
+        cancelLabel: 'Cancel',
+        destructive: true,
+      });
+      if (!ok) return;
+    }
     await logout(everywhere);
     setUserDropdownOpen(false);
     setMobileMenuOpen(false);
+    if (everywhere) {
+      notify('Signed out of all devices.', 'info');
+    }
     navigate('/');
   };
 
@@ -276,7 +289,7 @@ export default function Navbar() {
                           className="w-full py-2 px-3 rounded-xl bg-surface/60 border border-border/60 hover:border-accentRed/40 hover:text-accentRed text-mutedMain font-heading text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
                         >
                           <LogOut className="h-3.5 w-3.5" />
-                          <span>Sign Out Everywhere</span>
+                          <span>Sign out of all devices</span>
                         </button>
                         <button
                           onClick={handleOpenDeleteModal}
@@ -369,7 +382,7 @@ export default function Navbar() {
                 className="w-full py-2 rounded-xl border border-border/60 bg-surface/60 text-mutedMain hover:text-accentRed font-heading text-[10px] font-bold uppercase tracking-wider text-center cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <LogOut className="h-3 w-3" />
-                <span>Sign Out Everywhere</span>
+                <span>Sign out of all devices</span>
               </button>
               <button
                 onClick={handleOpenDeleteModal}

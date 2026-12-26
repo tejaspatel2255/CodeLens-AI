@@ -72,6 +72,8 @@ describe('buildReportHtml', () => {
     expect(html.toLowerCase()).not.toContain('<script');
     expect(html.toLowerCase()).not.toContain('</script>');
     expect(html.toLowerCase()).not.toContain('<img');
+    expect(html).toContain('http-equiv="Content-Security-Policy"');
+    expect(html).toContain("default-src 'none'");
 
     // Escaped versions must be present
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');

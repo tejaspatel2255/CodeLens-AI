@@ -23,7 +23,7 @@ function getGuestHeaderSessionId(req) {
 }
 
 export const getHistory = async (req, res) => {
-  const { sessionId } = req.params;
+  const sessionId = req.params.sessionId || req.user?.id || getGuestHeaderSessionId(req);
 
   if (!isValidUuidV4(sessionId)) {
     return res.status(400).json({ error: 'Valid session ID (UUID v4) is required.' });

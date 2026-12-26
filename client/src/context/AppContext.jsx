@@ -139,7 +139,7 @@ export const AppProvider = ({ children }) => {
           params.set('cursor', cursor);
         }
 
-        const data = await apiFetch(`/api/history/${activeSession}?${params.toString()}`, {
+        const data = await apiFetch(`/api/history?${params.toString()}`, {
           headers: buildSessionHeaders(activeSession),
           timeoutMs: 15000,
         });

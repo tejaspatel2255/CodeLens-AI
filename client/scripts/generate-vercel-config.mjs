@@ -101,6 +101,14 @@ export function buildSitemapXml(canonicalUrl) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
+export function buildSecurityTxt({ contactEmail = '', canonicalUrl = 'https://code-lens-ai-gray.vercel.app' } = {}) {
+  const cleanBase = String(canonicalUrl || 'https://code-lens-ai-gray.vercel.app').trim().replace(/\/$/, '');
+  const mail = String(contactEmail || '').trim();
+  const contactLine = mail ? `Contact: mailto:${mail}` : `Contact: ${cleanBase}/privacy`;
+  const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+  return `${contactLine}\nCanonical: ${cleanBase}/.well-known/security.txt\nExpires: ${expires}\nPreferred-Languages: en\n`;
+}
+
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === __filename;
 if (isDirectRun) {
   const localEnv = {
@@ -127,4 +135,12 @@ if (isDirectRun) {
   const publicDir = path.resolve(clientDir, 'public');
   fs.writeFileSync(path.resolve(publicDir, 'robots.txt'), buildRobotsTxt(canonicalUrl), 'utf8');
   fs.writeFileSync(path.resolve(publicDir, 'sitemap.xml'), buildSitemapXml(canonicalUrl), 'utf8');
+
+  const wellKnownDir = path.resolve(publicDir, '.well-known');
+  fs.mkdirSync(wellKnownDir, { recursive: true });
+  fs.writeFileSync(
+    path.resolve(wellKnownDir, 'security.txt'),
+    buildSecurityTxt({ contactEmail: localEnv.VITE_CONTACT_EMAIL, canonicalUrl }),
+    'utf8'
+  );
 }

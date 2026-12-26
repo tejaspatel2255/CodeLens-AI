@@ -62,7 +62,11 @@ export const attachRequestLogger = (req, res, next) => {
   const startedAt = process.hrtime.bigint();
   res.on('finish', () => {
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
-    const pathOnly = (req.originalUrl || req.url || '').split('?')[0];
+    const rawPath = (req.originalUrl || req.url || '').split('?')[0];
+    const pathOnly = rawPath.replace(
+      /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/gi,
+      '/[REDACTED]'
+    );
     logger.info(
       {
         requestId,

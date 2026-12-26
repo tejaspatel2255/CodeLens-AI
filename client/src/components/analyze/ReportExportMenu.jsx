@@ -31,7 +31,7 @@ export default function ReportExportMenu({ currentAnalysis, onToast }) {
         iframe.contentWindow?.focus();
         iframe.contentWindow?.print();
       } catch {
-        window.open(url, '_blank', 'noopener,noreferrer');
+        onToast?.('Unable to open print dialog. Please allow pop-ups or printing in your browser.', 'error');
       } finally {
         setTimeout(cleanup, 60000);
       }
